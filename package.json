@@ -1,0 +1,52 @@
+{
+  "name": "crosshair",
+  "version": "1.0.0",
+  "description": "游戏屏幕准星覆盖程序：始终置顶、透明、鼠标穿透，支持自定义准星导入与全局快捷键",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "pack": "electron-builder --dir",
+    "icons": "node scripts/gen-icons.js",
+    "smoke": "electron . --smoke-test"
+  },
+  "author": "crosshair",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "dependencies": {
+    "electron-store": "^8.2.0"
+  },
+  "build": {
+    "appId": "com.crosshair.app",
+    "productName": "Crosshair",
+    "afterPack": "scripts/after-pack.js",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "crosshairs/**/*",
+      "assets/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "assets/custom-icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  }
+}

@@ -1,0 +1,95 @@
+# Crosshair — 游戏屏幕准星覆盖程序
+
+一个基于 Electron 的 Windows 准星覆盖工具：准星始终置顶、窗口透明、鼠标可穿透，适合 FPS 类游戏。支持内置样式、自定义图片导入、系统托盘与全局快捷键。
+
+## 功能
+
+- 全屏透明覆盖窗口，准星渲染在屏幕正中央（支持多显示器，每块屏幕各显示一个）
+- 鼠标完全穿透，不影响游戏操作；窗口不抢占焦点
+- 10 款内置准星（SVG），支持导入 PNG / SVG 自定义准星
+- 大小（0%–100%）、透明度（10%–100%）、水平/垂直位置偏移（±800px，最小步进 1px，可滑块调节或直接输入精确像素值，一键重置居中）实时调节
+- 自定义颜色：主色 + 描边色（可开关），弹窗内实时编辑，SVG 准星即时染色（PNG 准星保持原色）
+- 系统托盘菜单：显示/隐藏、下一个准星、管理面板、开机启动、退出
+- 全局快捷键：`Ctrl+Shift+X` 显示/隐藏，`Ctrl+Shift+Z` 循环切换准星
+- 设置自动持久化，配置文件位于 `%APPDATA%\crosshair\config.json`，导入图片位于 `%APPDATA%\crosshair\user-crosshairs\`
+
+## 使用
+
+```bash
+npm install     # 安装依赖
+npm start       # 启动应用
+```
+
+启动后屏幕中央会出现准星，右下角托盘出现图标。
+
+### 管理面板
+
+- 托盘右键 →「管理准星」打开面板
+- 点击任意准星卡片即可切换；顶部滑块可调大小、透明度、水平/垂直位置偏移，偏移可一键「重置居中」
+- 「＋ 导入准星」或直接把 PNG/SVG 拖进窗口导入
+- 自定义准星可点击左上角 ✕ 删除（内置准星不可删除）
+
+## 打包
+
+```bash
+npm run pack    # 生成免安装目录包（dist/win-unpacked）
+npm run dist    # 生成 NSIS 安装包（dist/Crosshair Setup *.exe）
+```
+
+> 国内网络下载 Electron 二进制较慢时，可设置镜像后重试：
+>
+> ```powershell
+> $env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"
+> $env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-builder-binaries/"
+> ```
+
+> 说明：`package.json` 中 `win.signAndEditExecutable` 已设为 `false`，因为提取
+> electron-builder 的 winCodeSign 工具需要 Windows 管理员/开发者模式权限
+> （普通用户会因无法创建符号链接而失败）。副作用是生成的 exe 不嵌入自定义图标，
+> 但安装包本身仍使用自定义图标。如需带图标/签名的正式发布版，请在管理员权限或
+> 开启「开发者模式」的环境中移除该选项后重新打包。
+
+## 应用图标
+
+`assets/icons/preview.png` 可预览全部款式，每款包含 `icon.png`（256×256，打包用）与 `tray.png`（32×32，托盘用）：
+
+| 目录 | 样式 |
+| --- | --- |
+| `classic` | 经典白十字 |
+| `custom` | 用户自定义（`assets/custom-icon.png` / `custom-tray.png`，当前默认，来自用户提供的图片） |
+| `ring` | 蓝色圆环 |
+| `gradient` | 紫蓝渐变十字 |
+| `flat` | 扁平电竞蓝十字 |
+| `neon` | 霓虹绿准星（暗底发光） |
+| `reddot` | 红点准星 |
+
+切换方式：
+
+- 打包图标：修改 `package.json` 中 `build.win.icon` 指向 `assets/icons/<样式>/icon.png`
+- 托盘图标：修改 `main.js` 顶部 `TRAY_ICON` 常量指向 `assets/icons/<样式>/tray.png`
+- 重新生成：`npm run icons`（生成默认图标）；`node scripts/gen-icon-set.js`（生成全套）
+
+## 项目结构
+
+```
+main.js             # Electron 主进程：窗口、托盘、快捷键、IPC、设置持久化
+preload.js          # 预加载脚本（contextBridge 桥接）
+src/overlay.*       # 准星覆盖窗口
+src/manager.*       # 准星管理面板
+crosshairs/         # 内置 SVG 准星预设
+assets/             # 托盘与打包图标
+scripts/gen-icons.js# 图标生成脚本
+scripts/render-test.js  # 开发用渲染截图脚本
+```
+
+## 开发验证
+
+```bash
+npm run smoke      # 冒烟测试：启动 → 创建覆盖窗口 → 4 秒后自动退出
+npm run icons      # 重新生成托盘/打包图标
+```
+
+## 说明
+
+- 若游戏以独占全屏运行，可能需要切换为「无边框窗口」模式才能让覆盖层显示
+- 准星颜色固定为白色（带黑色描边，深浅背景下均可见）

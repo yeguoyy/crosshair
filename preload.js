@@ -1,0 +1,21 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('crosshairAPI', {
+  getState: () => ipcRenderer.invoke('crosshair:get-state'),
+  setActive: (id) => ipcRenderer.invoke('crosshair:set-active', id),
+  setSize: (value) => ipcRenderer.invoke('crosshair:set-size', value),
+  setOpacity: (value) => ipcRenderer.invoke('crosshair:set-opacity', value),
+  setOffset: (offset) => ipcRenderer.invoke('crosshair:set-offset', offset),
+  setColor: (color) => ipcRenderer.invoke('crosshair:set-color', color),
+  getSvgText: (file) => ipcRenderer.invoke('crosshair:get-svg-text', file),
+  setVisible: (value) => ipcRenderer.invoke('crosshair:set-visible', value),
+  importDialog: () => ipcRenderer.invoke('crosshair:import-dialog'),
+  importData: (payload) => ipcRenderer.invoke('crosshair:import-data', payload),
+  remove: (id) => ipcRenderer.invoke('crosshair:delete', id),
+  setLaunchAtStartup: (value) => ipcRenderer.invoke('crosshair:set-launch-at-startup', value),
+  onStateChanged: (callback) => {
+    ipcRenderer.on('crosshair:state-changed', (_event, state) => callback(state));
+  },
+});

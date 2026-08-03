@@ -1,0 +1,125 @@
+# 游戏屏幕准星程序 — 实施计划
+
+## Context
+
+从零构建一个 Windows 游戏屏幕准星覆盖程序。核心需求：
+- 屏幕上显示可自定义的准星（始终置顶、透明、鼠标穿透）
+- 内置多种准星样式，支持用户导入自定义准星图片
+- 操作简单：系统托盘 + 全局快捷键控制
+
+## 技术选型：Electron + HTML/CSS/SVG
+
+**理由**：
+- HTML/CSS/SVG 提供最大的准星样式灵活性
+- Electron 原生支持透明置顶窗口 + 鼠标穿透
+- 可打包为独立 .exe，用户无需安装任何运行时
+- 自定义准星导入简单（拖放 PNG/SVG 即可）
+
+## 项目结构
+
+```
+D:\Code\crosshair\
+├── package.json
+├── main.js                  # Electron 主进程
+├── preload.js               # 预加载脚本（IPC 桥接）
+├── src/
+│   ├── overlay.html         # 准星覆盖窗口
+│   ├── overlay.css          # 覆盖窗口样式
+│   ├── overlay.js           # 覆盖窗口逻辑
+│   ├── manager.html         # 准星管理面板
+│   ├── manager.css          # 管理面板样式
+│   └── manager.js           # 管理面板逻辑
+├── crosshairs/              # 内置准星预设（SVG）
+│   ├── cross.svg
+│   ├── dot.svg
+│   ├── circle.svg
+│   ├── crosshair.svg
+│   ├── chevron.svg
+│   ├── triangle.svg
+│   └── ... (共8-10个)
+└── assets/
+    └── icon.png             # 应用图标
+```
+
+## 核心功能
+
+### 1. 准星覆盖窗口 (overlay)
+- transparent: true + alwaysOnTop: true + frame: false
+- setIgnoreMouseEvents(true, { forward: true }) — 鼠标穿透
+- 窗口覆盖全屏，准星渲染在正中央
+- CSS 渲染准星：内置样式用 SVG/CSS 绘制，导入图片用 <img>
+- 窗口随主显示器分辨率自动调整
+
+### 2. 准星管理面板 (manager)
+- 系统托盘右键 -> "管理准星" 打开面板
+- 网格展示内置 + 用户导入的准星缩略图
+- 点击即可切换当前使用的准星
+- "导入"按钮：支持 PNG/SVG 文件选择
+- "删除"按钮：删除用户导入的准星（内置不可删）
+- 拖放文件到面板也可导入
+
+### 3. 全局快捷键
+- Ctrl+Shift+X：显示/隐藏准星
+- Ctrl+Shift+Z：切换到下一个准星
+- 快捷键在 main process 用 globalShortcut 注册
+
+### 4. 系统托盘
+- 托盘图标常驻
+- 右键菜单：显示/隐藏、下一个准星、管理准星、开机启动、退出
+
+### 5. 设置持久化
+- 使用 electron-store 保存：
+  - 当前使用的准星名称/路径
+  - 准星大小（缩放比例）
+  - 准星透明度
+  - 是否开机启动
+  - 用户导入的准星列表
+- 存储位置：%APPDATA%/crosshair/config.json
+
+### 6. 自定义准星导入
+- 支持格式：PNG（带透明通道）、SVG
+- 导入时复制到 %APPDATA%/crosshair/user-crosshairs/
+- 管理面板实时刷新
+
+## 实现步骤
+
+### Step 1: 项目初始化
+- npm init，安装 electron、electron-store、electron-builder
+- 创建 main.js（主进程入口）
+- 创建 preload.js（IPC 桥接）
+
+### Step 2: 实现准星覆盖窗口
+- 透明置顶窗口，全屏尺寸
+- 鼠标穿透
+- 准星居中渲染
+- 多显示器支持（检测活动显示器）
+
+### Step 3: 内置准星预设
+- 创建 8-10 个 SVG 准星文件
+- 覆盖窗口根据配置加载对应准星
+
+### Step 4: 系统托盘 + 快捷键
+- 托盘图标和菜单
+- 全局快捷键注册
+
+### Step 5: 准星管理面板
+- 独立的 BrowserWindow
+- 准星网格展示、切换、导入、删除
+- 准星大小/透明度滑块
+
+### Step 6: 设置持久化
+- electron-store 读写配置
+- 开机启动选项
+
+### Step 7: 打包
+- electron-builder 配置，输出 Windows .exe
+
+## 验证方式
+
+1. npm start 启动 — 屏幕中央出现准星
+2. 打开游戏或全屏应用 — 准星保持在最上层但鼠标可穿透
+3. Ctrl+Shift+X 切换显示/隐藏
+4. Ctrl+Shift+Z 循环切换准星样式
+5. 系统托盘右键 -> 管理准星 -> 导入自定义 PNG
+6. 准星管理面板中选择自定义准星，覆盖窗口立即更新
+7. 关闭重开 — 之前的设置自动恢复
