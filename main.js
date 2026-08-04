@@ -57,6 +57,9 @@ async function initStore() {
       launchAtStartup: false,
       crosshairOffsetX: 0,
       crosshairOffsetY: 0,
+      baseOffsetX: 0,
+      baseOffsetY: 0,
+      crosshairBlur: 100,
       crosshairColor: '#ffffff',
       crosshairOutline: '#000000',
       crosshairOutlineEnabled: true,
@@ -103,6 +106,11 @@ function buildState() {
       x: store.get('crosshairOffsetX'),
       y: store.get('crosshairOffsetY'),
     },
+    baseOffset: {
+      x: store.get('baseOffsetX'),
+      y: store.get('baseOffsetY'),
+    },
+    blur: store.get('crosshairBlur'),
     color: {
       primary: store.get('crosshairColor'),
       outline: store.get('crosshairOutline'),
@@ -316,6 +324,22 @@ function setColor(color) {
   broadcast();
 }
 
+function setBlur(value) {
+  store.set('crosshairBlur', clamp(Math.round(Number(value) || 100), 0, 100));
+  broadcast();
+}
+
+// 以当前位置为新的中心：把基准偏移 + 当前微调固化为基础偏移，微调归零，准星位置不变
+function setCenter() {
+  const bx = clamp(store.get('baseOffsetX') + store.get('crosshairOffsetX'), -1600, 1600);
+  const by = clamp(store.get('baseOffsetY') + store.get('crosshairOffsetY'), -1600, 1600);
+  store.set('baseOffsetX', bx);
+  store.set('baseOffsetY', by);
+  store.set('crosshairOffsetX', 0);
+  store.set('crosshairOffsetY', 0);
+  broadcast();
+}
+
 function setLaunchAtStartup(value) {
   const enabled = !!value;
   app.setLoginItemSettings({ openAtLogin: enabled });
@@ -406,6 +430,8 @@ function registerIpc() {
   ipcMain.handle('crosshair:set-size', (_event, value) => setSize(value));
   ipcMain.handle('crosshair:set-opacity', (_event, value) => setOpacity(value));
   ipcMain.handle('crosshair:set-offset', (_event, offset) => setOffset(offset));
+  ipcMain.handle('crosshair:set-blur', (_event, value) => setBlur(value));
+  ipcMain.handle('crosshair:set-center', () => setCenter());
   ipcMain.handle('crosshair:set-color', (_event, color) => setColor(color));
   ipcMain.handle('crosshair:get-svg-text', async (_event, file) => {
     const p = path.resolve(String(file || ''));

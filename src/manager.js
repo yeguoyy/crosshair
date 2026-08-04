@@ -15,6 +15,9 @@ const xInput = document.getElementById('xInput');
 const ySlider = document.getElementById('ySlider');
 const yInput = document.getElementById('yInput');
 const resetOffsetBtn = document.getElementById('resetOffsetBtn');
+const setCenterBtn = document.getElementById('setCenterBtn');
+const blurSlider = document.getElementById('blurSlider');
+const blurValue = document.getElementById('blurValue');
 const colorBtn = document.getElementById('colorBtn');
 const colorModal = document.getElementById('colorModal');
 const primaryColor = document.getElementById('primaryColor');
@@ -137,6 +140,8 @@ function applyControls() {
   opacitySlider.value = state.opacity;
   opacityValue.textContent = state.opacity + '%';
   launchToggle.checked = !!state.launchAtStartup;
+  blurSlider.value = state.blur;
+  blurValue.textContent = state.blur + '%';
   const offset = state.offset || { x: 0, y: 0 };
   const ox = Number(offset.x) || 0;
   const oy = Number(offset.y) || 0;
@@ -194,6 +199,16 @@ yInput.addEventListener('change', () => {
   ySlider.value = value;
   yInput.value = value;
   sendOffset();
+});
+
+blurSlider.addEventListener('input', () => {
+  blurValue.textContent = blurSlider.value + '%';
+  window.crosshairAPI.setBlur(Number(blurSlider.value));
+});
+
+setCenterBtn.addEventListener('click', () => {
+  window.crosshairAPI.setCenter();
+  showToast('已将该位置设为新的准星中心');
 });
 
 resetOffsetBtn.addEventListener('click', () => {

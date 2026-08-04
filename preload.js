@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('crosshairAPI', {
   setSize: (value) => ipcRenderer.invoke('crosshair:set-size', value),
   setOpacity: (value) => ipcRenderer.invoke('crosshair:set-opacity', value),
   setOffset: (offset) => ipcRenderer.invoke('crosshair:set-offset', offset),
+  setBlur: (value) => ipcRenderer.invoke('crosshair:set-blur', value),
+  setCenter: () => ipcRenderer.invoke('crosshair:set-center'),
   setColor: (color) => ipcRenderer.invoke('crosshair:set-color', color),
   getSvgText: (file) => ipcRenderer.invoke('crosshair:get-svg-text', file),
   setVisible: (value) => ipcRenderer.invoke('crosshair:set-visible', value),

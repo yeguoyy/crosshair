@@ -33,6 +33,10 @@
         <label for="opacitySlider">透明度 <span id="opacityValue" class="value">100%</span></label>
         <input type="range" id="opacitySlider" min="10" max="100" step="1" />
       </div>
+      <div class="control">
+        <label for="blurSlider">清晰度 <span id="blurValue" class="value">100%</span></label>
+        <input type="range" id="blurSlider" min="0" max="100" step="1" />
+      </div>
       <div class="offset-row">
         <div class="control">
           <div class="control-head">
@@ -54,6 +58,7 @@
           </div>
           <input type="range" id="ySlider" min="-800" max="800" step="1" />
         </div>
+        <button id="setCenterBtn" class="btn" type="button">以当前位置为中心</button>
         <button id="resetOffsetBtn" class="btn" type="button">重置居中</button>
       </div>
       <div class="controls-actions">

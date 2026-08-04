@@ -38,10 +38,17 @@ async function render(state) {
   img.style.height = size + 'px';
   img.style.opacity = Number.isFinite(opacity) ? opacity / 100 : 1;
 
+  const base = state.baseOffset || { x: 0, y: 0 };
   const offset = state.offset || { x: 0, y: 0 };
-  const ox = Number(offset.x) || 0;
-  const oy = Number(offset.y) || 0;
-  img.style.transform = 'translate(' + ox + 'px, ' + oy + 'px)';
+  const tx = (Number(base.x) || 0) + (Number(offset.x) || 0);
+  const ty = (Number(base.y) || 0) + (Number(offset.y) || 0);
+  img.style.transform = 'translate(' + tx + 'px, ' + ty + 'px)';
+
+  const blurValue = Number(state.blur);
+  if (Number.isFinite(blurValue)) {
+    const blurPx = blurValue >= 100 ? 0 : ((100 - blurValue) / 100) * 3;
+    img.style.filter = blurPx > 0 ? 'blur(' + blurPx.toFixed(2) + 'px)' : 'none';
+  }
 
   if (state.active && state.active.file) {
     const url = await renderSource(state.active, state.color || {});

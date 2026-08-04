@@ -25,6 +25,8 @@ const state = {
   opacity: 90,
   launchAtStartup: false,
   offset: { x: 60, y: 40 },
+  baseOffset: { x: 0, y: 0 },
+  blur: 100,
   color: { primary: '#4d96ff', outline: '#000000', outlineEnabled: true },
   active: crosshairs[0],
   crosshairs,
@@ -36,6 +38,8 @@ for (const name of ['crosshair:set-active', 'crosshair:set-size', 'crosshair:set
 }
 ipcMain.handle('crosshair:import-dialog', () => ({ canceled: true }));
 ipcMain.handle('crosshair:set-color', () => {});
+ipcMain.handle('crosshair:set-blur', () => {});
+ipcMain.handle('crosshair:set-center', () => {});
 ipcMain.handle('crosshair:get-svg-text', async (_event, file) => {
   try {
     return await require('fs').promises.readFile(file, 'utf8');
