@@ -37,6 +37,7 @@ let managerWindow = null;
 let overlayWindows = [];
 let isVisible = true;
 let rebuildTimer = null;
+let topmostTimer = null;
 
 const userDir = () => path.join(app.getPath('userData'), 'user-crosshairs');
 
@@ -229,6 +230,28 @@ function createTray() {
   updateTrayMenu();
 }
 
+// 置顶守卫：定期强制覆盖窗口回到最顶层（对抗游戏/系统把 z-order 压低的情况）
+function enforceTopmost() {
+  for (const win of overlayWindows) {
+    if (win.isDestroyed() || !win.isVisible()) continue;
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.moveTop();
+  }
+}
+
+function startTopmostGuard() {
+  stopTopmostGuard();
+  enforceTopmost();
+  topmostTimer = setInterval(enforceTopmost, 2000);
+}
+
+function stopTopmostGuard() {
+  if (topmostTimer) {
+    clearInterval(topmostTimer);
+    topmostTimer = null;
+  }
+}
+
 function registerShortcuts() {
   globalShortcut.register('CommandOrControl+Shift+X', () => setVisible(!isVisible));
   globalShortcut.register('CommandOrControl+Shift+Z', () => nextCrosshair());
@@ -243,6 +266,9 @@ function setVisible(v) {
     if (win.isDestroyed()) continue;
     if (isVisible) win.showInactive();
     else win.hide();
+  }
+  if (isVisible) {
+    enforceTopmost();
   }
   updateTrayMenu();
   broadcast();
@@ -419,6 +445,7 @@ if (!gotLock) {
     registerShortcuts();
     registerIpc();
     createOverlays();
+    startTopmostGuard();
 
     screen.on('display-added', scheduleRebuild);
     screen.on('display-removed', scheduleRebuild);
@@ -438,6 +465,7 @@ if (!gotLock) {
   });
 
   app.on('will-quit', () => {
+    stopTopmostGuard();
     globalShortcut.unregisterAll();
   });
 }
