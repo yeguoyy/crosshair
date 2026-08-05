@@ -29,6 +29,17 @@ const outlineSwatches = document.getElementById('outlineSwatches');
 const outlineToggle = document.getElementById('outlineToggle');
 const colorResetBtn = document.getElementById('colorResetBtn');
 const colorCloseBtn = document.getElementById('colorCloseBtn');
+const libraryBtn = document.getElementById('libraryBtn');
+const libraryModal = document.getElementById('libraryModal');
+const libraryContent = document.getElementById('libraryContent');
+const librarySearch = document.getElementById('librarySearch');
+const libraryCloseBtn = document.getElementById('libraryCloseBtn');
+const confirmModal = document.getElementById('confirmModal');
+const confirmTitle = document.getElementById('confirmTitle');
+const confirmText = document.getElementById('confirmText');
+const confirmSkip = document.getElementById('confirmSkip');
+const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+const confirmOkBtn = document.getElementById('confirmOkBtn');
 
 const SWATCHES_PRIMARY = ['#ffffff', '#ff4d4d', '#ff9f1c', '#ffd93d', '#6bcb77', '#4d96ff', '#845ef7', '#ff6bcb'];
 const SWATCHES_OUTLINE = ['#000000', '#ffffff', '#ff4d4d', '#4d96ff', '#845ef7'];
@@ -71,6 +82,89 @@ function showToast(message, isError) {
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
 }
 
+let pendingDelete = null;
+
+function doDelete(cross) {
+  window.crosshairAPI.remove(cross.id).then((result) => {
+    if (result && result.ok) showToast(`已删除「${cross.name}」`);
+    else showToast(result && result.error ? result.error : '删除失败', true);
+  });
+}
+
+function askDelete(cross) {
+  if (state && state.skipDeleteConfirm) {
+    doDelete(cross);
+    return;
+  }
+  confirmTitle.textContent = `删除「${cross.name}」？`;
+  confirmText.textContent = '准星库中的原件会保留，可随时从库中重新加入。';
+  confirmSkip.checked = false;
+  pendingDelete = cross;
+  confirmModal.classList.remove('hidden');
+}
+
+confirmOkBtn.addEventListener('click', () => {
+  if (confirmSkip.checked) window.crosshairAPI.setSkipDeleteConfirm(true);
+  const cross = pendingDelete;
+  pendingDelete = null;
+  confirmModal.classList.add('hidden');
+  if (cross) doDelete(cross);
+});
+
+confirmCancelBtn.addEventListener('click', () => {
+  pendingDelete = null;
+  confirmModal.classList.add('hidden');
+});
+
+confirmModal.addEventListener('click', (event) => {
+  if (event.target === confirmModal) {
+    pendingDelete = null;
+    confirmModal.classList.add('hidden');
+  }
+});
+
+let renaming = null;
+
+function startRename(cross, nameRow) {
+  if (renaming) return;
+  const nameEl = nameRow.querySelector('.name');
+  const input = document.createElement('input');
+  input.className = 'rename-input';
+  input.value = cross.name;
+  input.maxLength = 40;
+  nameRow.replaceChild(input, nameEl);
+  renaming = cross.id;
+  input.focus();
+  input.select();
+  let settled = false;
+  const finish = (commit) => {
+    if (settled) return;
+    settled = true;
+    renaming = null;
+    if (commit) {
+      const val = input.value.trim();
+      if (val && val !== cross.name) {
+        window.crosshairAPI.rename(cross.id, val).then((result) => {
+          if (!result || !result.ok) showToast(result && result.error ? result.error : '重命名失败', true);
+        });
+        return;
+      }
+    }
+    renderGrid();
+  };
+  input.addEventListener('click', (e) => e.stopPropagation());
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finish(true);
+    } else if (e.key === 'Escape') {
+      finish(false);
+    }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
 function renderGrid() {
   if (!state) return;
   const activeId = state.active ? state.active.id : null;
@@ -96,38 +190,44 @@ function renderGrid() {
       if (img.isConnected && url) img.src = url;
     });
 
+    const nameRow = document.createElement('div');
+    nameRow.className = 'name-row';
     const name = document.createElement('div');
     name.className = 'name';
     name.textContent = cross.name;
+    const renameBtn = document.createElement('button');
+    renameBtn.className = 'rename';
+    renameBtn.textContent = '✎';
+    renameBtn.title = '重命名';
+    renameBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      startRename(cross, nameRow);
+    });
+    nameRow.appendChild(name);
 
     const tag = document.createElement('span');
-    tag.className = 'tag' + (cross.source === 'custom' ? ' custom' : '');
-    tag.textContent = cross.source === 'custom' ? '自定义' : '内置';
+    const sourceText = { builtin: '内置', library: '准星库', import: '导入' }[cross.source] || '内置';
+    tag.className = 'tag' + (cross.source === 'library' || cross.source === 'import' ? ' custom' : '');
+    tag.textContent = sourceText;
 
     card.appendChild(img);
-    card.appendChild(name);
+    card.appendChild(nameRow);
     card.appendChild(tag);
+    card.appendChild(renameBtn);
 
     card.addEventListener('click', () => {
       if (cross.id !== activeId) window.crosshairAPI.setActive(cross.id);
     });
 
-    if (cross.source === 'custom') {
-      const del = document.createElement('button');
-      del.className = 'delete';
-      del.textContent = '✕';
-      del.title = '删除该准星';
-      del.addEventListener('click', (event) => {
-        event.stopPropagation();
-        if (window.confirm(`确定删除准星「${cross.name}」吗？`)) {
-          window.crosshairAPI.remove(cross.id).then((result) => {
-            if (result && result.ok) showToast(`已删除「${cross.name}」`);
-            else showToast(result && result.error ? result.error : '删除失败', true);
-          });
-        }
-      });
-      card.appendChild(del);
-    }
+    const del = document.createElement('button');
+    del.className = 'delete';
+    del.textContent = '✕';
+    del.title = '删除该准星（准星库中的原件会保留，可随时重新加入）';
+    del.addEventListener('click', (event) => {
+      event.stopPropagation();
+      askDelete(cross);
+    });
+    card.appendChild(del);
 
     grid.appendChild(card);
   }
@@ -149,6 +249,10 @@ function applyControls() {
   xInput.value = ox;
   ySlider.value = oy;
   yInput.value = oy;
+  const activeFile = (state.active && state.active.file) || '';
+  const canRecolor = /\.svg$/i.test(activeFile);
+  colorBtn.disabled = !canRecolor;
+  colorBtn.title = canRecolor ? '自定义准星颜色' : '当前准星为图片格式，不支持改色';
 }
 
 function render(stateData) {
@@ -250,6 +354,7 @@ function applyColor() {
 }
 
 colorBtn.addEventListener('click', () => {
+  if (colorBtn.disabled) return;
   const color = state.color || {};
   primaryColor.value = color.primary || '#ffffff';
   outlineColor.value = color.outline || '#000000';
@@ -371,6 +476,94 @@ window.addEventListener('drop', (event) => {
 function hasFiles(event) {
   return !!(event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files'));
 }
+
+/* ---------- 准星库弹窗 ---------- */
+
+let libraryItems = [];
+
+async function openLibrary() {
+  libraryModal.classList.remove('hidden');
+  librarySearch.value = '';
+  libraryItems = (await window.crosshairAPI.listLibrary()) || [];
+  renderLibrary();
+}
+
+function renderLibrary() {
+  const query = librarySearch.value.trim().toLowerCase();
+  const enabledSha1s = new Set((state && state.crosshairs || []).map((c) => c.sha1).filter(Boolean));
+  libraryContent.innerHTML = '';
+
+  const groups = new Map();
+  for (const item of libraryItems) {
+    if (query && !item.name.toLowerCase().includes(query)) continue;
+    if (!groups.has(item.group)) groups.set(item.group, []);
+    groups.get(item.group).push(item);
+  }
+
+  if (!groups.size) {
+    const empty = document.createElement('div');
+    empty.className = 'library-empty';
+    empty.textContent = '没有找到匹配的准星';
+    libraryContent.appendChild(empty);
+    return;
+  }
+
+  for (const [group, items] of groups) {
+    const section = document.createElement('div');
+    section.className = 'library-group';
+    const title = document.createElement('h3');
+    title.textContent = group;
+    section.appendChild(title);
+
+    const grid = document.createElement('div');
+    grid.className = 'library-grid';
+    for (const item of items) {
+      const el = document.createElement('div');
+      const added = Boolean(item.sha1) && enabledSha1s.has(item.sha1);
+      el.className = 'lib-item' + (added ? ' added' : '');
+      el.title = item.name;
+
+      const img = document.createElement('img');
+      img.src = fileUrl(item.file);
+      img.alt = item.name;
+      img.draggable = false;
+
+      const name = document.createElement('div');
+      name.className = 'lib-name';
+      name.textContent = item.name;
+
+      el.appendChild(img);
+      el.appendChild(name);
+
+      if (added) {
+        const tag = document.createElement('span');
+        tag.className = 'added-tag';
+        tag.textContent = '已加入';
+        el.appendChild(tag);
+      }
+      el.addEventListener('click', () => {
+        window.crosshairAPI.addFromLibrary(item).then((result) => {
+          if (result && result.ok) {
+            showToast(`已加入「${item.name}」`);
+            renderLibrary();
+          } else {
+            showToast(result && result.error ? result.error : '加入失败', true);
+          }
+        });
+      });
+      grid.appendChild(el);
+    }
+    section.appendChild(grid);
+    libraryContent.appendChild(section);
+  }
+}
+
+libraryBtn.addEventListener('click', openLibrary);
+librarySearch.addEventListener('input', renderLibrary);
+libraryCloseBtn.addEventListener('click', () => libraryModal.classList.add('hidden'));
+libraryModal.addEventListener('click', (event) => {
+  if (event.target === libraryModal) libraryModal.classList.add('hidden');
+});
 
 /* ---------- 初始化 ---------- */
 

@@ -135,6 +135,34 @@ h1 {
   filter: brightness(1.1);
 }
 
+.btn.danger {
+  background: #e5484d;
+  border-color: #e5484d;
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn.danger:hover {
+  filter: brightness(1.1);
+}
+
+.confirm-text {
+  margin: 8px 0 16px;
+  color: var(--text-dim, #9aa0aa);
+  line-height: 1.5;
+}
+
+.confirm-dont-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim, #9aa0aa);
+  font-size: 13px;
+  margin-bottom: 16px;
+  cursor: pointer;
+  user-select: none;
+}
+
 /* ---------- 主区 ---------- */
 
 main {
@@ -306,6 +334,65 @@ input[type="range"]::-webkit-slider-thumb {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: center;
+}
+
+.card .name-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.card .name-row .name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.card .rename {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+  text-align: center;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  border-radius: 5px;
+  padding: 0;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.card:hover .rename {
+  opacity: 1;
+}
+
+.card .rename:hover {
+  color: var(--accent);
+  background: var(--card-hover);
+}
+
+.rename-input {
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 2px 4px;
+  outline: none;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .card .tag {
@@ -483,6 +570,141 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
   justify-content: space-between;
   margin-top: 20px;
+}
+
+/* ---------- 准星库弹窗 ---------- */
+
+.library-box {
+  width: 760px;
+  max-width: 92vw;
+  display: flex;
+  flex-direction: column;
+  max-height: 84vh;
+}
+
+.library-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.library-head h2 {
+  margin: 0;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.library-head input[type="search"] {
+  flex: 1;
+  max-width: 280px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.library-head input[type="search"]:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.library-content {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding-right: 4px;
+}
+
+.library-group {
+  margin-bottom: 14px;
+}
+
+.library-group h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.lib-item {
+  position: relative;
+  background: var(--card);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 8px 4px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.lib-item:hover {
+  border-color: var(--accent);
+  background: var(--card-hover);
+}
+
+.lib-item img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.lib-item .lib-name {
+  font-size: 10px;
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-item.added {
+  opacity: 0.55;
+  border-color: var(--border);
+  cursor: default;
+}
+
+.lib-item.added:hover {
+  border-color: var(--border);
+  background: var(--card);
+}
+
+.lib-item .added-tag {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 9px;
+  color: #fff;
+  background: var(--accent);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.library-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.library-empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 32px 0;
 }
 
 /* ---------- Toast ---------- */

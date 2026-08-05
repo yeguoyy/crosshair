@@ -18,6 +18,7 @@
         <span class="track"></span>
         开机启动
       </label>
+      <button id="libraryBtn" class="btn" type="button">📚 从准星库中加入新准星</button>
       <button id="importBtn" class="btn primary" type="button">＋ 导入准星</button>
       <input type="file" id="fileInput" accept=".png,.svg,image/png,image/svg+xml" multiple hidden />
     </div>
@@ -27,7 +28,7 @@
     <section class="controls">
       <div class="control">
         <label for="sizeSlider">大小 <span id="sizeValue" class="value">100%</span></label>
-        <input type="range" id="sizeSlider" min="0" max="100" step="1" />
+        <input type="range" id="sizeSlider" min="0" max="150" step="1" />
       </div>
       <div class="control">
         <label for="opacitySlider">透明度 <span id="opacityValue" class="value">100%</span></label>
@@ -63,7 +64,6 @@
       </div>
       <div class="controls-actions">
         <button id="colorBtn" class="btn" type="button">🎨 准星颜色</button>
-        <span class="hint">点击准星即可切换，当前准星高亮显示</span>
       </div>
     </section>
 
@@ -104,6 +104,31 @@
       <div class="modal-actions">
         <button id="colorResetBtn" class="btn" type="button">恢复默认</button>
         <button id="colorCloseBtn" class="btn primary" type="button">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmModal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h2 id="confirmTitle">删除准星</h2>
+      <p id="confirmText" class="confirm-text"></p>
+      <label class="confirm-dont-ask"><input type="checkbox" id="confirmSkip" /> 不再提示，下次直接删除</label>
+      <div class="modal-actions">
+        <button id="confirmCancelBtn" class="btn" type="button">取消</button>
+        <button id="confirmOkBtn" class="btn danger" type="button">删除</button>
+      </div>
+    </div>
+  </div>
+  <div id="libraryModal" class="modal-overlay hidden">
+    <div class="modal-box library-box">
+      <div class="library-head">
+        <h2>从准星库中加入新准星</h2>
+        <input type="search" id="librarySearch" placeholder="搜索准星..." />
+      </div>
+      <div id="libraryContent" class="library-content"></div>
+      <div class="library-foot">
+        <span class="hint">点击图片即可加入（可重复添加，已加入的会标记）；删除后的准星可在此重新加入</span>
+        <button id="libraryCloseBtn" class="btn primary" type="button">完成</button>
       </div>
     </div>
   </div>

@@ -16,7 +16,11 @@ contextBridge.exposeInMainWorld('crosshairAPI', {
   importDialog: () => ipcRenderer.invoke('crosshair:import-dialog'),
   importData: (payload) => ipcRenderer.invoke('crosshair:import-data', payload),
   remove: (id) => ipcRenderer.invoke('crosshair:delete', id),
+  listLibrary: () => ipcRenderer.invoke('crosshair:list-library'),
+  addFromLibrary: (item) => ipcRenderer.invoke('crosshair:add-from-library', item),
   setLaunchAtStartup: (value) => ipcRenderer.invoke('crosshair:set-launch-at-startup', value),
+  setSkipDeleteConfirm: (value) => ipcRenderer.invoke('crosshair:set-skip-delete-confirm', value),
+  rename: (id, name) => ipcRenderer.invoke('crosshair:rename', id, name),
   onStateChanged: (callback) => {
     ipcRenderer.on('crosshair:state-changed', (_event, state) => callback(state));
   },

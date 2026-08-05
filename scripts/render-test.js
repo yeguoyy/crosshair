@@ -49,6 +49,12 @@ ipcMain.handle('crosshair:get-svg-text', async (_event, file) => {
 });
 ipcMain.handle('crosshair:import-data', () => ({ ok: true }));
 ipcMain.handle('crosshair:delete', () => ({ ok: true }));
+ipcMain.handle('crosshair:list-library', () => [
+  { id: 'lib_1', name: '三角形', file: path.join(root, 'assets', '准星图片', '简单形状', '三角形.png'), group: '简单形状' },
+  { id: 'lib_2', name: '圆点', file: path.join(root, 'assets', '准星图片', '简单形状', '圆点.png'), group: '简单形状' },
+  { id: 'lib_3', name: 'chevron', file: path.join(root, 'crosshairs', 'chevron.svg'), group: '内置' },
+]);
+ipcMain.handle('crosshair:add-from-library', () => ({ ok: true }));
 
 app.whenReady().then(async () => {
   const overlay = new BrowserWindow({
