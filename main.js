@@ -13,6 +13,11 @@ app.setName(APP_NAME);
 
 const isSmokeTest = process.argv.includes('--smoke-test');
 
+if (isSmokeTest) {
+  // smoke 测试使用隔离的临时数据目录，避免污染真实配置
+  app.setPath('userData', path.join(app.getPath('temp'), 'crosshair-smoke-' + Date.now()));
+}
+
 const BUILTIN_META = [
   { id: 'cross', name: '经典十字' },
   { id: 'plus', name: '加号' },
@@ -140,13 +145,14 @@ async function scanLibrary() {
 function buildState() {
   return {
     visible: isVisible,
+    dragging: !!(dragWindow && !dragWindow.isDestroyed()),
     size: store.get('crosshairSize'),
     opacity: store.get('crosshairOpacity'),
     launchAtStartup: store.get('launchAtStartup'),
     skipDeleteConfirm: !!store.get('skipDeleteConfirm'),
     offset: {
-      x: store.get('crosshairOffsetX'),
-      y: store.get('crosshairOffsetY'),
+      x: dragOffset ? dragOffset.x : store.get('crosshairOffsetX'),
+      y: dragOffset ? dragOffset.y : store.get('crosshairOffsetY'),
     },
     baseOffset: {
       x: store.get('baseOffsetX'),
@@ -207,6 +213,8 @@ function createOverlays() {
     });
     win.setMenu(null);
     win.setAlwaysOnTop(true, 'screen-saver');
+    // Windows 会把普通窗口限制在工作区内（不含任务栏），导致准星偏离屏幕中心；setBounds 强制覆盖完整屏幕
+    win.setBounds(display.bounds);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     win.setIgnoreMouseEvents(true, { forward: true });
     win.loadFile(path.join(__dirname, 'src', 'overlay.html'));
@@ -253,6 +261,12 @@ function updateTrayMenu() {
   const menu = Menu.buildFromTemplate([
     { label: isVisible ? '隐藏准星' : '显示准星', click: () => setVisible(!isVisible) },
     { label: '下一个准星', click: () => nextCrosshair() },
+    ...(dragWindow && !dragWindow.isDestroyed()
+      ? [
+        { label: '确定拖拽位置', click: () => confirmDrag() },
+        { label: '取消拖拽', click: () => cancelDrag() },
+      ]
+      : [{ label: '拖拽定位', click: () => startDrag() }]),
     { type: 'separator' },
     { label: '管理准星...', click: () => openManager() },
     {
@@ -312,6 +326,7 @@ function registerShortcuts() {
 function setVisible(v) {
   isVisible = !!v;
   store.set('visible', isVisible);
+  if (!isVisible) cancelDrag();
   for (const win of overlayWindows) {
     if (win.isDestroyed()) continue;
     if (isVisible) win.showInactive();
@@ -394,8 +409,8 @@ function setOpacity(value) {
 
 function setOffset(offset) {
   const safe = offset || {};
-  store.set('crosshairOffsetX', clamp(Math.round(Number(safe.x) || 0), -800, 800));
-  store.set('crosshairOffsetY', clamp(Math.round(Number(safe.y) || 0), -800, 800));
+  store.set('crosshairOffsetX', clamp(Math.round((Number(safe.x) || 0) * 10) / 10, -800, 800));
+  store.set('crosshairOffsetY', clamp(Math.round((Number(safe.y) || 0) * 10) / 10, -800, 800));
   saveActiveSettings();
   broadcast();
 }
@@ -428,10 +443,141 @@ function setCenter() {
   broadcast();
 }
 
+function resetCenter() {
+  store.set('baseOffsetX', 0);
+  store.set('baseOffsetY', 0);
+  store.set('crosshairOffsetX', 0);
+  store.set('crosshairOffsetY', 0);
+  saveActiveSettings();
+  broadcast();
+}
+
 function setLaunchAtStartup(value) {
   const enabled = !!value;
   app.setLoginItemSettings({ openAtLogin: enabled });
   store.set('launchAtStartup', enabled);
+  updateTrayMenu();
+  broadcast();
+}
+
+/* ---------------- 拖拽定位 ---------------- */
+
+let dragWindow = null;
+let dragStartOffset = null;
+let dragDisplay = null;
+let dragOffset = null;
+let dragGrabDelta = null;
+const DRAG_RING_SIZE = 180;
+
+function crosshairScreenPosition() {
+  const bounds = dragDisplay || screen.getPrimaryDisplay().bounds;
+  const ox = dragOffset ? dragOffset.x : store.get('crosshairOffsetX');
+  const oy = dragOffset ? dragOffset.y : store.get('crosshairOffsetY');
+  return {
+    x: bounds.x + bounds.width / 2 + store.get('baseOffsetX') + ox,
+    y: bounds.y + bounds.height / 2 - store.get('baseOffsetY') - oy,
+  };
+}
+
+function startDrag() {
+  if (dragWindow && !dragWindow.isDestroyed()) return;
+  if (!isVisible) setVisible(true);
+  dragDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
+  dragStartOffset = {
+    x: store.get('crosshairOffsetX'),
+    y: store.get('crosshairOffsetY'),
+  };
+  const pos = crosshairScreenPosition();
+  const win = new BrowserWindow({
+    x: Math.round(pos.x - DRAG_RING_SIZE / 2),
+    y: Math.round(pos.y - DRAG_RING_SIZE / 2),
+    width: DRAG_RING_SIZE,
+    height: DRAG_RING_SIZE,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    hasShadow: false,
+    skipTaskbar: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: PRELOAD,
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+  win.setMenu(null);
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.loadFile(path.join(__dirname, 'src', 'drag.html'));
+  dragWindow = win;
+  win.on('closed', () => {
+    if (dragWindow === win) dragWindow = null;
+  });
+  updateTrayMenu();
+  broadcast();
+}
+
+function handleDragStart(mouseX, mouseY) {
+  if (!dragWindow || !dragStartOffset) return;
+  dragDisplay = screen.getDisplayNearestPoint({ x: Number(mouseX) || 0, y: Number(mouseY) || 0 }).bounds;
+  const pos = crosshairScreenPosition();
+  dragGrabDelta = {
+    x: Number(mouseX) - pos.x,
+    y: Number(mouseY) - pos.y,
+  };
+}
+
+function handleDragMove(mouseX, mouseY) {
+  if (!dragWindow || !dragStartOffset) return;
+  dragDisplay = screen.getDisplayNearestPoint({ x: Number(mouseX) || 0, y: Number(mouseY) || 0 }).bounds;
+  const bounds = dragDisplay;
+  const cx = bounds.x + bounds.width / 2;
+  const cy = bounds.y + bounds.height / 2;
+  const grabX = dragGrabDelta ? dragGrabDelta.x : 0;
+  const grabY = dragGrabDelta ? dragGrabDelta.y : 0;
+  const targetX = Number(mouseX) - grabX;
+  const targetY = Number(mouseY) - grabY;
+  const x = clamp(Math.round((targetX - cx - store.get('baseOffsetX')) * 10) / 10, -3000, 3000);
+  const y = clamp(Math.round((cy - store.get('baseOffsetY') - targetY) * 10) / 10, -3000, 3000);
+  dragOffset = { x, y };
+  const pos = crosshairScreenPosition();
+  dragWindow.setBounds({
+    x: Math.round(pos.x - DRAG_RING_SIZE / 2),
+    y: Math.round(pos.y - DRAG_RING_SIZE / 2),
+    width: DRAG_RING_SIZE,
+    height: DRAG_RING_SIZE,
+  });
+  broadcast();
+}
+
+function closeDragWindow() {
+  if (dragWindow && !dragWindow.isDestroyed()) dragWindow.destroy();
+  dragWindow = null;
+  dragStartOffset = null;
+  dragDisplay = null;
+  dragGrabDelta = null;
+}
+
+function confirmDrag() {
+  if (dragOffset) {
+    store.set('crosshairOffsetX', dragOffset.x);
+    store.set('crosshairOffsetY', dragOffset.y);
+  }
+  dragOffset = null;
+  closeDragWindow();
+  saveActiveSettings();
+  updateTrayMenu();
+  broadcast();
+}
+
+function cancelDrag() {
+  dragOffset = null;
+  closeDragWindow();
   updateTrayMenu();
   broadcast();
 }
@@ -666,6 +812,7 @@ function registerIpc() {
   ipcMain.handle('crosshair:set-offset', (_event, offset) => setOffset(offset));
   ipcMain.handle('crosshair:set-blur', (_event, value) => setBlur(value));
   ipcMain.handle('crosshair:set-center', () => setCenter());
+  ipcMain.handle('crosshair:reset-center', () => resetCenter());
   ipcMain.handle('crosshair:set-color', (_event, color) => setColor(color));
   ipcMain.handle('crosshair:get-svg-text', (_event, file) => readSvgText(file));
   ipcMain.handle('crosshair:set-visible', (_event, value) => setVisible(!!value));
@@ -677,12 +824,18 @@ function registerIpc() {
   ipcMain.handle('crosshair:set-skip-delete-confirm', (_event, value) => {
     store.set('skipDeleteConfirm', !!value);
   });
+  ipcMain.handle('crosshair:start-drag', () => startDrag());
+  ipcMain.handle('crosshair:drag-start', (_event, x, y) => handleDragStart(x, y));
+  ipcMain.handle('crosshair:drag-move', (_event, dx, dy) => handleDragMove(dx, dy));
+  ipcMain.handle('crosshair:drag-confirm', () => confirmDrag());
+  ipcMain.handle('crosshair:drag-cancel', () => cancelDrag());
   ipcMain.handle('crosshair:open-manager', () => openManager());
 }
 
 /* ---------------- 应用生命周期 ---------------- */
 
-const gotLock = app.requestSingleInstanceLock();
+// smoke 测试使用隔离数据目录，跳过单实例锁，避免与正在运行的应用冲突
+const gotLock = isSmokeTest ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
@@ -784,6 +937,51 @@ if (!gotLock) {
           failures += 1;
           console.log('SIZE150_FAIL');
         }
+        // 拖拽定位
+        try {
+          const beforeX = store.get('crosshairOffsetX');
+          const beforeY = store.get('crosshairOffsetY');
+          const bx = store.get('baseOffsetX');
+          const by = store.get('baseOffsetY');
+          startDrag();
+          const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
+          const cx = disp.x + disp.width / 2;
+          const cy = disp.y + disp.height / 2;
+          // 鼠标移到「当前准星位置 + (右 5.5, 上 3.5)」处，准星应绝对跟随到该位置
+          handleDragStart(cx + bx + beforeX, cy - by - beforeY);
+          handleDragMove(cx + bx + beforeX + 5.5, cy - by - beforeY - 3.5);
+          confirmDrag();
+          const expectX = Math.round((beforeX + 5.5) * 10) / 10;
+          const expectY = Math.round((beforeY + 3.5) * 10) / 10;
+          if (store.get('crosshairOffsetX') !== expectX || store.get('crosshairOffsetY') !== expectY) {
+            failures += 1;
+            console.log('DRAG_FAIL');
+          }
+        } catch (error) {
+          failures += 1;
+          console.log('DRAG_FAIL: ' + error.message);
+        }
+        // 取消拖拽：应恢复到拖拽前的位置
+        try {
+          const bx2 = store.get('baseOffsetX');
+          const by2 = store.get('baseOffsetY');
+          const beforeX2 = store.get('crosshairOffsetX');
+          const beforeY2 = store.get('crosshairOffsetY');
+          const disp2 = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
+          const cx2 = disp2.x + disp2.width / 2;
+          const cy2 = disp2.y + disp2.height / 2;
+          startDrag();
+          handleDragStart(cx2 + bx2 + beforeX2, cy2 - by2 - beforeY2);
+          handleDragMove(cx2 + bx2 + beforeX2 + 77, cy2 - by2 - beforeY2 - 66);
+          cancelDrag();
+          if (store.get('crosshairOffsetX') !== beforeX2 || store.get('crosshairOffsetY') !== beforeY2) {
+            failures += 1;
+            console.log('DRAG_CANCEL_FAIL');
+          }
+        } catch (error) {
+          failures += 1;
+          console.log('DRAG_CANCEL_FAIL: ' + error.message);
+        }
         if (failures) {
           console.log('SMOKE_FAIL');
           app.exit(1);
@@ -801,6 +999,8 @@ if (!gotLock) {
   });
 
   app.on('will-quit', () => {
+    if (dragWindow && !dragWindow.isDestroyed()) dragWindow.destroy();
+    dragWindow = null;
     stopTopmostGuard();
     globalShortcut.unregisterAll();
   });

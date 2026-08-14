@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: file:" />
+<title>拖拽定位</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: move;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ring {
+    position: relative;
+    width: 152px;
+    height: 152px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 14px rgba(0, 0, 0, 0.45), inset 0 0 14px rgba(0, 0, 0, 0.35);
+  }
+  .ring::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 1px dashed rgba(255, 255, 255, 0.35);
+  }
+  #crosshair {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .hint {
+    position: fixed;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    padding: 2px 8px;
+    border-radius: 8px;
+    font: 10px/1.6 "Microsoft YaHei", sans-serif;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.55);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div id="stage"><div class="ring"><img id="crosshair" alt="" draggable="false" /></div></div>
+  <div class="hint">拖动到目标位置后点「确定」保存（Esc 取消）</div>
+  <script>
+    'use strict';
+    // 中间只显示实际选中的准星（不叠加偏移，环窗口已对准准星位置）
+    const img = document.getElementById('crosshair');
+    const svgTextCache = new Map();
+    let currentUrl = '';
+
+    function fileUrl(filePath) {
+      return 'file://' + encodeURI(filePath.replace(/\\/g, '/'));
+    }
+
+    function recolorSvg(text, color) {
+      const primary = color.primary || '#ffffff';
+      const outline = color.outlineEnabled === false ? 'none' : (color.outline || '#000000');
+      return text
+        .replace(/stroke="#ffffff"/gi, 'stroke="' + primary + '"')
+        .replace(/fill="#ffffff"/gi, 'fill="' + primary + '"')
+        .replace(/stroke="#000000"/gi, 'stroke="' + outline + '"')
+        .replace(/fill="#000000"/gi, 'fill="' + outline + '"');
+    }
+
+    async function renderSource(cross, color) {
+      const isSvg = cross.file.toLowerCase().endsWith('.svg');
+      if (!isSvg) return fileUrl(cross.file);
+      let text = svgTextCache.get(cross.file);
+      if (text === undefined) {
+        text = await window.crosshairAPI.getSvgText(cross.file);
+        svgTextCache.set(cross.file, text || '');
+      }
+      if (!text) return '';
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(recolorSvg(text, color));
+    }
+
+    async function render(state) {
+      if (!state) return;
+      const size = Number(state.size) || 0;
+      const opacity = Number(state.opacity);
+      img.style.width = size + 'px';
+      img.style.height = size + 'px';
+      img.style.opacity = Number.isFinite(opacity) ? opacity / 100 : 1;
+      const blurValue = Number(state.blur);
+      if (Number.isFinite(blurValue)) {
+        const blurPx = blurValue >= 100 ? 0 : ((100 - blurValue) / 100) * 3;
+        img.style.filter = blurPx > 0 ? 'blur(' + blurPx.toFixed(2) + 'px)' : 'none';
+      }
+      if (state.active && state.active.file) {
+        const url = await renderSource(state.active, state.color || {});
+        if (currentUrl !== url) {
+          currentUrl = url;
+          img.src = url;
+        }
+      }
+    }
+    window.crosshairAPI.getState().then(render);
+    window.crosshairAPI.onStateChanged(render);
+
+    // 拖拽：按下时记录鼠标与准星中心的位移，移动时保持该位移跟随，松手不保存
+    let dragging = false;
+    window.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      e.target.setPointerCapture(e.pointerId);
+      window.crosshairAPI.dragStart(e.screenX, e.screenY);
+      window.crosshairAPI.dragMove(e.screenX, e.screenY);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      window.crosshairAPI.dragMove(e.screenX, e.screenY);
+    });
+    const stop = () => { dragging = false; };
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') window.crosshairAPI.dragCancel();
+    });
+  </script>
+</body>
+</html>

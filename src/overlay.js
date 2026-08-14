@@ -41,7 +41,7 @@ async function render(state) {
   const base = state.baseOffset || { x: 0, y: 0 };
   const offset = state.offset || { x: 0, y: 0 };
   const tx = (Number(base.x) || 0) + (Number(offset.x) || 0);
-  const ty = (Number(base.y) || 0) + (Number(offset.y) || 0);
+  const ty = -((Number(base.y) || 0) + (Number(offset.y) || 0));
   img.style.transform = 'translate(' + tx + 'px, ' + ty + 'px)';
 
   const blurValue = Number(state.blur);

@@ -16,6 +16,7 @@ const ySlider = document.getElementById('ySlider');
 const yInput = document.getElementById('yInput');
 const resetOffsetBtn = document.getElementById('resetOffsetBtn');
 const setCenterBtn = document.getElementById('setCenterBtn');
+const dragBtn = document.getElementById('dragBtn');
 const blurSlider = document.getElementById('blurSlider');
 const blurValue = document.getElementById('blurValue');
 const colorBtn = document.getElementById('colorBtn');
@@ -252,6 +253,10 @@ function applyControls() {
   const activeFile = (state.active && state.active.file) || '';
   const canRecolor = /\.svg$/i.test(activeFile);
   colorBtn.disabled = !canRecolor;
+  const dragging = !!state.dragging;
+  dragBtn.textContent = dragging ? '✔ 确定' : '✋ 拖拽定位';
+  dragBtn.classList.toggle('danger', dragging);
+  dragBtn.title = dragging ? '确认当前位置并退出拖拽模式' : '进入拖拽模式，拖动后点「确定」保存';
   colorBtn.title = canRecolor ? '自定义准星颜色' : '当前准星为图片格式，不支持改色';
 }
 
@@ -287,7 +292,7 @@ xSlider.addEventListener('input', () => {
 });
 
 xInput.addEventListener('change', () => {
-  const value = Math.round(Number(xInput.value) || 0);
+  const value = Math.round((Number(xInput.value) || 0) * 10) / 10;
   xSlider.value = value;
   xInput.value = value;
   sendOffset();
@@ -299,7 +304,7 @@ ySlider.addEventListener('input', () => {
 });
 
 yInput.addEventListener('change', () => {
-  const value = Math.round(Number(yInput.value) || 0);
+  const value = Math.round((Number(yInput.value) || 0) * 10) / 10;
   ySlider.value = value;
   yInput.value = value;
   sendOffset();
@@ -316,7 +321,80 @@ setCenterBtn.addEventListener('click', () => {
 });
 
 resetOffsetBtn.addEventListener('click', () => {
-  window.crosshairAPI.setOffset({ x: 0, y: 0 });
+  window.crosshairAPI.resetCenter();
+  showToast('已重置到屏幕正中心');
+});
+
+dragBtn.addEventListener('click', () => {
+  if (state && state.dragging) {
+    window.crosshairAPI.dragConfirm();
+    showToast('已确认拖拽位置');
+    return;
+  }
+  window.crosshairAPI.startDrag();
+  showToast('已进入拖拽模式，拖动到目标位置后点「确定」保存');
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state && state.dragging) {
+    window.crosshairAPI.dragCancel();
+    showToast('已取消拖拽');
+  }
+});
+
+/* ---------- 方向微调 ---------- */
+
+const DIR_DELTA = {
+  up: { x: 0, y: 1 },
+  down: { x: 0, y: -1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+function nudge(dx, dy) {
+  const offset = (state && state.offset) || { x: 0, y: 0 };
+  const x = Math.min(800, Math.max(-800, Math.round(((Number(offset.x) || 0) + dx) * 10) / 10));
+  const y = Math.min(800, Math.max(-800, Math.round(((Number(offset.y) || 0) + dy) * 10) / 10));
+  window.crosshairAPI.setOffset({ x, y });
+}
+
+const stepperBtns = document.querySelectorAll('.stepper-btn');
+const holdTimers = new Map();
+
+function stopHold(dir) {
+  const t = holdTimers.get(dir);
+  if (t) {
+    clearInterval(t);
+    holdTimers.delete(dir);
+  }
+}
+
+function startHold(dir) {
+  const delta = DIR_DELTA[dir];
+  if (!delta) return;
+  stopHold(dir);
+  nudge(delta.x, delta.y);
+  holdTimers.set(dir, setInterval(() => nudge(delta.x, delta.y), 80));
+}
+
+stepperBtns.forEach((btn) => {
+  const dir = btn.dataset.dir;
+  btn.addEventListener('pointerdown', () => startHold(dir));
+  btn.addEventListener('pointerup', () => stopHold(dir));
+  btn.addEventListener('pointerleave', () => stopHold(dir));
+  btn.addEventListener('pointercancel', () => stopHold(dir));
+});
+
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (!colorModal.classList.contains('hidden') || !libraryModal.classList.contains('hidden') || !confirmModal.classList.contains('hidden')) return;
+  const dirMap = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+  const dir = dirMap[e.key];
+  if (!dir) return;
+  e.preventDefault();
+  const delta = DIR_DELTA[dir];
+  nudge(delta.x, delta.y);
 });
 
 /* ---------- 交互：颜色 ---------- */
