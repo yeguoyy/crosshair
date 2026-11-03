@@ -1,144 +1,390 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'" />
-<title>Crosshair 准星管理</title>
-<link rel="stylesheet" href="manager.css" />
-</head>
-<body>
-  <header class="topbar">
-    <div class="brand">
-      <img class="logo" src="../assets/custom-icon.png" alt="logo" />
-      <h1>Crosshair 准星管理</h1>
-    </div>
-    <div class="actions">
-      <label class="switch">
-        <input type="checkbox" id="launchToggle" />
-        <span class="track"></span>
-        开机启动
-      </label>
-      <button id="libraryBtn" class="btn" type="button">📚 从准星库中加入新准星</button>
-      <button id="importBtn" class="btn primary" type="button">＋ 导入准星</button>
-      <input type="file" id="fileInput" accept=".png,.svg,image/png,image/svg+xml" multiple hidden />
-    </div>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' file: data:; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'"
+    />
+    <title>Crosshair 准星工作台</title>
+    <link rel="stylesheet" href="manager.css" />
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-mark" viewBox="0 0 32 32">
+        <path d="M5 12V6h6m10 0h6v6m0 8v6h-6m-10 0H5v-6" />
+        <path d="M16 9v5m0 4v5M9 16h5m4 0h5" />
+      </symbol>
+      <symbol id="i-target" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="7.5" />
+        <path d="M12 2v5m0 10v5M2 12h5m10 0h5" />
+      </symbol>
+      <symbol id="i-library" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="4" height="16" rx="1" />
+        <rect x="8" y="4" width="4" height="16" rx="1" />
+        <path d="m14 6 4-1 4 14-4 1z" />
+      </symbol>
+      <symbol id="i-import" viewBox="0 0 24 24">
+        <path d="M12 15V3m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M3 7h6m5 0h7M3 17h11m5 0h2" />
+        <circle cx="11.5" cy="7" r="2.5" />
+        <circle cx="16.5" cy="17" r="2.5" />
+      </symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24">
+        <path d="m15 5 4 4M4 20l5-1L20 8a2 2 0 0 0-4-4L5 15z" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M3 6h18M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6" />
+      </symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <path d="M6 9h1m3 0h1m3 0h1m3 0h.2M6 12h1m3 0h1m3 0h1m3 0h.2M8 15h8" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M20.5 14A8.8 8.8 0 0 1 10 3.5 8.8 8.8 0 1 0 20.5 14Z" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="10" cy="10" r="6.5" />
+        <path d="m15 15 5 5" />
+      </symbol>
+    </svg>
 
-  <main>
-    <section class="controls">
-      <div class="control">
-        <label for="sizeSlider">大小 <span id="sizeValue" class="value">100%</span></label>
-        <input type="range" id="sizeSlider" min="0" max="150" step="1" />
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">
+          <svg class="icon"><use href="#i-mark" /></svg>
+        </span>
+        <strong>Crosshair</strong>
+        <span id="versionLabel" class="version"></span>
       </div>
-      <div class="control">
-        <label for="opacitySlider">透明度 <span id="opacityValue" class="value">100%</span></label>
-        <input type="range" id="opacitySlider" min="10" max="100" step="1" />
+      <div class="app-actions">
+        <label class="visibility">
+          <input id="visibleToggle" type="checkbox" />
+          <span class="status-dot"></span>
+          <span id="visibleLabel">屏幕准星</span>
+        </label>
+        <span class="divider"></span>
+        <label class="switch">
+          <span>开机启动</span>
+          <input type="checkbox" id="launchToggle" />
+          <span class="track"></span>
+        </label>
       </div>
-      <div class="control">
-        <label for="blurSlider">清晰度 <span id="blurValue" class="value">100%</span></label>
-        <input type="range" id="blurSlider" min="0" max="100" step="1" />
-      </div>
-      <div class="offset-row">
-        <div class="control">
-          <div class="control-head">
-            <label for="xSlider">水平偏移</label>
-            <div class="num-input">
-              <button class="stepper-btn" data-dir="left" type="button" title="准星左移">◀</button>
-              <input type="number" id="xInput" step="any" min="-800" max="800" />
-              <button class="stepper-btn" data-dir="right" type="button" title="准星右移">▶</button>
-              <span>px</span>
+    </header>
+
+    <main>
+      <div class="workspace">
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">
+              <span class="accent-line"></span>
+              CALIBRATION STUDIO
             </div>
+            <h1>准星工作台</h1>
           </div>
-          <input type="range" id="xSlider" min="-800" max="800" step="0.1" />
-        </div>
-        <div class="control">
-          <div class="control-head">
-            <label for="ySlider">垂直偏移</label>
-            <div class="num-input">
-              <button class="stepper-btn" data-dir="up" type="button" title="准星上移">▲</button>
-              <input type="number" id="yInput" step="any" min="-800" max="800" />
-              <button class="stepper-btn" data-dir="down" type="button" title="准星下移">▼</button>
-              <span>px</span>
-            </div>
+          <div class="page-actions">
+            <button id="importBtn" class="btn" type="button">
+              <svg class="icon"><use href="#i-import" /></svg>
+              导入图片
+            </button>
+            <button id="libraryBtn" class="btn primary" type="button">
+              <svg class="icon"><use href="#i-library" /></svg>
+              浏览准星库
+            </button>
+            <input type="file" id="fileInput" accept=".png,.svg,image/png,image/svg+xml" multiple hidden />
           </div>
-          <input type="range" id="ySlider" min="-800" max="800" step="0.1" />
         </div>
-        <button id="setCenterBtn" class="btn" type="button">以当前位置为中心</button>
-        <button id="resetOffsetBtn" class="btn" type="button">重置居中</button>
-      </div>
-      <div class="controls-actions">
-        <button id="dragBtn" class="btn" type="button">✋ 拖拽定位</button>
-        <button id="colorBtn" class="btn" type="button">🎨 准星颜色</button>
-      </div>
-    </section>
 
-    <div id="grid" class="grid"></div>
+        <div class="layout">
+          <div class="work-area">
+            <section class="panel preview-panel" aria-labelledby="previewTitle">
+              <div class="panel-head">
+                <h2 id="previewTitle">
+                  <svg class="icon"><use href="#i-target" /></svg>
+                  实时预览
+                </h2>
+                <div class="background-options" role="group" aria-label="预览背景">
+                  <button
+                    id="darkBackground"
+                    aria-label="深色预览背景"
+                    title="深色预览背景"
+                    aria-pressed="true"
+                  >
+                    <svg class="icon"><use href="#i-moon" /></svg>
+                  </button>
+                  <button
+                    id="lightBackground"
+                    aria-label="浅色预览背景"
+                    title="浅色预览背景"
+                    aria-pressed="false"
+                  >
+                    <svg class="icon"><use href="#i-sun" /></svg>
+                  </button>
+                </div>
+              </div>
+              <div id="previewStage" class="preview-stage">
+                <div class="axis axis-x"></div>
+                <div class="axis axis-y"></div>
+                <svg class="scope" viewBox="0 0 212 212" aria-hidden="true">
+                  <circle cx="106" cy="106" r="86" stroke-dasharray="1 6" />
+                  <circle cx="106" cy="106" r="66" />
+                  <path
+                    d="M106 15v11m0 160v11M15 106h11m160 0h11M44 44l5 5m114 114 5 5M44 168l5-5M163 49l5-5"
+                  />
+                </svg>
+                <div class="stage-frame" aria-hidden="true"></div>
+                <span class="stage-legend" aria-hidden="true">RETICLE VIEW</span>
+                <span class="stage-scale">1:1</span>
+                <img id="previewImage" alt="" hidden draggable="false" />
+                <span id="previewEmpty" hidden>选择准星后查看预览</span>
+              </div>
+              <div class="preview-caption">
+                <span class="current-label">当前准星</span>
+                <strong id="activeName">—</strong>
+                <span id="activeFormat" class="format" hidden></span>
+                <span class="center-label">居中预览</span>
+              </div>
+            </section>
 
-    <div id="dropHint" class="drop-hint hidden">松开以导入 PNG / SVG 准星图片</div>
-  </main>
+            <section class="collection" aria-labelledby="collectionTitle">
+              <div class="section-head">
+                <h2 id="collectionTitle">
+                  <svg class="icon"><use href="#i-grid" /></svg>
+                  我的准星
+                  <span id="collectionCount" class="count">0</span>
+                </h2>
+                <span class="section-hint">点击卡片切换</span>
+              </div>
+              <div id="grid" class="grid"></div>
+            </section>
+          </div>
 
-  <footer>
-    <span>快捷键：Ctrl+Shift+X 显示 / 隐藏 ｜ Ctrl+Shift+Z 下一个准星</span>
-    <span>自定义图片保存在 %APPDATA%\crosshair\user-crosshairs</span>
-  </footer>
-
-  <div id="colorModal" class="modal-overlay hidden">
-    <div class="modal-box">
-      <h2>自定义准星颜色</h2>
-      <div class="color-field">
-        <div class="color-row">
-          <label for="primaryColor">主色</label>
-          <span id="primaryHex" class="hex">#ffffff</span>
+          <aside class="inspector">
+            <section class="panel settings" aria-labelledby="settingsTitle">
+              <div class="panel-head">
+                <h2 id="settingsTitle">
+                  <svg class="icon"><use href="#i-sliders" /></svg>
+                  准星参数
+                </h2>
+              </div>
+              <div class="settings-body">
+                <div class="tabs" role="tablist" aria-label="参数分类">
+                  <button
+                    type="button"
+                    role="tab"
+                    id="appearanceTab"
+                    aria-selected="true"
+                    aria-controls="appearancePanel"
+                  >
+                    外观
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    id="positionTab"
+                    aria-selected="false"
+                    tabindex="-1"
+                    aria-controls="positionPanel"
+                  >
+                    位置
+                  </button>
+                </div>
+                <div id="appearancePanel" role="tabpanel" aria-labelledby="appearanceTab">
+                  <div class="control">
+                    <label for="sizeSlider">
+                      大小
+                      <span class="value" id="sizeValue">100%</span>
+                    </label>
+                    <input type="range" id="sizeSlider" min="0" max="150" step="1" value="100" />
+                  </div>
+                  <div class="control">
+                    <label for="opacitySlider">
+                      透明度
+                      <span class="value" id="opacityValue">100%</span>
+                    </label>
+                    <input type="range" id="opacitySlider" min="10" max="100" step="1" value="100" />
+                  </div>
+                  <div class="control">
+                    <label for="blurSlider">
+                      清晰度
+                      <span class="value" id="blurValue">100%</span>
+                    </label>
+                    <input type="range" id="blurSlider" min="0" max="100" step="1" value="100" />
+                  </div>
+                  <button id="colorBtn" class="color-action" type="button">
+                    <span>准星颜色</span>
+                    <span id="colorHint"></span>
+                    <span id="colorChip"></span>
+                    <svg class="icon"><use href="#i-chevron" /></svg>
+                  </button>
+                </div>
+                <div id="positionPanel" role="tabpanel" aria-labelledby="positionTab" hidden>
+                  <div class="control">
+                    <div class="control-head">
+                      <label for="xSlider">水平偏移</label>
+                      <div class="num-input">
+                        <button class="stepper-btn" data-dir="left" title="左移" aria-label="左移">‹</button>
+                        <input
+                          type="number"
+                          id="xInput"
+                          aria-label="水平偏移像素"
+                          min="-800"
+                          max="800"
+                          step="0.1"
+                        />
+                        <span>px</span>
+                        <button class="stepper-btn" data-dir="right" title="右移" aria-label="右移">›</button>
+                      </div>
+                    </div>
+                    <input type="range" id="xSlider" min="-800" max="800" step="0.1" value="0" />
+                  </div>
+                  <div class="control">
+                    <div class="control-head">
+                      <label for="ySlider">垂直偏移</label>
+                      <div class="num-input">
+                        <button class="stepper-btn" data-dir="down" title="下移" aria-label="下移">⌄</button>
+                        <input
+                          type="number"
+                          id="yInput"
+                          aria-label="垂直偏移像素"
+                          min="-800"
+                          max="800"
+                          step="0.1"
+                        />
+                        <span>px</span>
+                        <button class="stepper-btn" data-dir="up" title="上移" aria-label="上移">⌃</button>
+                      </div>
+                    </div>
+                    <input type="range" id="ySlider" min="-800" max="800" step="0.1" value="0" />
+                  </div>
+                  <div class="position-actions">
+                    <button id="dragBtn" class="btn" type="button">拖拽定位</button>
+                    <button id="setCenterBtn" class="btn" type="button" title="将当前屏幕位置设为微调基准">
+                      设为中心
+                    </button>
+                    <button id="resetOffsetBtn" class="btn" type="button" title="回到屏幕正中心">
+                      重置居中
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-note">参数随当前准星自动保存</div>
+            </section>
+            <section class="shortcuts" aria-labelledby="shortcutsTitle">
+              <h2 id="shortcutsTitle">
+                <svg class="icon"><use href="#i-keyboard" /></svg>
+                全局快捷键
+              </h2>
+              <div>
+                <span>显示 / 隐藏</span>
+                <span>
+                  <kbd>Ctrl</kbd>
+                  <kbd>Shift</kbd>
+                  <kbd>X</kbd>
+                </span>
+              </div>
+              <div>
+                <span>切换到下一个</span>
+                <span>
+                  <kbd>Ctrl</kbd>
+                  <kbd>Shift</kbd>
+                  <kbd>Z</kbd>
+                </span>
+              </div>
+            </section>
+          </aside>
         </div>
-        <div class="color-row">
-          <input type="color" id="primaryColor" value="#ffffff" />
-          <div class="swatches" id="primarySwatches"></div>
-        </div>
       </div>
-      <div class="color-field">
-        <div class="color-row">
-          <label for="outlineColor">描边色</label>
-          <label class="outline-toggle"><input type="checkbox" id="outlineToggle" checked /> 启用描边</label>
-        </div>
-        <div class="color-row">
-          <input type="color" id="outlineColor" value="#000000" />
-          <div class="swatches" id="outlineSwatches"></div>
-        </div>
-        <span id="outlineHex" class="hex sub">#000000</span>
-      </div>
-      <div class="modal-actions">
-        <button id="colorResetBtn" class="btn" type="button">恢复默认</button>
-        <button id="colorCloseBtn" class="btn primary" type="button">完成</button>
-      </div>
-    </div>
-  </div>
+      <div id="dropHint" class="drop-hint hidden">松开以导入 PNG / SVG 准星图片</div>
+    </main>
 
-  <div id="confirmModal" class="modal-overlay hidden">
-    <div class="modal-box">
-      <h2 id="confirmTitle">删除准星</h2>
-      <p id="confirmText" class="confirm-text"></p>
-      <label class="confirm-dont-ask"><input type="checkbox" id="confirmSkip" /> 不再提示，下次直接删除</label>
-      <div class="modal-actions">
-        <button id="confirmCancelBtn" class="btn" type="button">取消</button>
-        <button id="confirmOkBtn" class="btn danger" type="button">删除</button>
+    <dialog id="colorModal" class="modal-overlay hidden" aria-labelledby="colorTitle">
+      <div class="modal-box">
+        <h2 id="colorTitle">准星颜色</h2>
+        <div class="color-field">
+          <div class="color-row">
+            <label for="primaryColor">主色</label>
+            <span id="primaryHex" class="hex">#ffffff</span>
+          </div>
+          <div class="color-row">
+            <input type="color" id="primaryColor" value="#ffffff" />
+            <div class="swatches" id="primarySwatches"></div>
+          </div>
+        </div>
+        <div class="color-field">
+          <div class="color-row">
+            <label for="outlineColor">描边色</label>
+            <label class="outline-toggle">
+              <input type="checkbox" id="outlineToggle" checked />
+              启用描边
+            </label>
+          </div>
+          <div class="color-row">
+            <input type="color" id="outlineColor" value="#000000" />
+            <div class="swatches" id="outlineSwatches"></div>
+          </div>
+          <span id="outlineHex" class="hex">#000000</span>
+        </div>
+        <div class="modal-actions">
+          <button id="colorResetBtn" class="btn" type="button">恢复默认</button>
+          <button id="colorCloseBtn" class="btn primary" type="button">完成</button>
+        </div>
       </div>
-    </div>
-  </div>
-  <div id="libraryModal" class="modal-overlay hidden">
-    <div class="modal-box library-box">
-      <div class="library-head">
-        <h2>从准星库中加入新准星</h2>
-        <input type="search" id="librarySearch" placeholder="搜索准星..." />
+    </dialog>
+    <dialog
+      id="confirmModal"
+      class="modal-overlay hidden"
+      aria-labelledby="confirmTitle"
+      aria-describedby="confirmText"
+    >
+      <div class="modal-box">
+        <h2 id="confirmTitle">删除准星</h2>
+        <p id="confirmText" class="confirm-text"></p>
+        <label class="confirm-dont-ask">
+          <input type="checkbox" id="confirmSkip" />
+          下次直接删除
+        </label>
+        <div class="modal-actions">
+          <button id="confirmCancelBtn" class="btn" type="button">取消</button>
+          <button id="confirmOkBtn" class="btn danger" type="button">删除</button>
+        </div>
       </div>
-      <div id="libraryContent" class="library-content"></div>
-      <div class="library-foot">
-        <span class="hint">点击图片即可加入（可重复添加，已加入的会标记）；删除后的准星可在此重新加入</span>
-        <button id="libraryCloseBtn" class="btn primary" type="button">完成</button>
+    </dialog>
+    <dialog id="libraryModal" class="modal-overlay hidden" aria-labelledby="libraryTitle">
+      <div class="modal-box library-box">
+        <div class="library-head">
+          <h2 id="libraryTitle">
+            <svg class="icon"><use href="#i-library" /></svg>
+            准星库
+          </h2>
+          <label class="search-field">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input type="search" id="librarySearch" placeholder="搜索准星名称" aria-label="搜索准星名称" />
+          </label>
+        </div>
+        <div id="libraryContent" class="library-content"></div>
+        <div class="library-foot">
+          <span class="hint">点击即可加入「我的准星」，同一款可添加多份。</span>
+          <button id="libraryCloseBtn" class="btn primary" type="button">完成</button>
+        </div>
       </div>
-    </div>
-  </div>
-
-  <div id="toast" class="toast hidden"></div>
-  <script src="manager.js"></script>
-</body>
+    </dialog>
+    <div id="toast" class="toast hidden" role="status" popover="manual"></div>
+    <script src="crosshair-image.js"></script>
+    <script src="manager.js"></script>
+  </body>
 </html>

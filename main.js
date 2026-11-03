@@ -8,6 +8,13 @@ const crypto = require('crypto');
 const fs = require('fs');
 const fsp = require('fs/promises');
 
+/* ---------------- 内存基线探针入口（开发/验收用） ----------------
+ * 只有显式传入 --memory-probe-run 时才会在文件末尾把启动流程交给探针脚本
+ * （scripts/memory-probe.js）。正常启动时不注册任何探针逻辑，路径完全不变。
+ * 探针以 Electron 入口启动，本文件是它的入口模块，因此这样注入可避免循环 require。
+ */
+const isProbeChild = process.argv.includes('--memory-probe-run');
+
 const APP_NAME = 'crosshair';
 app.setName(APP_NAME);
 
@@ -46,6 +53,18 @@ let rebuildTimer = null;
 let topmostTimer = null;
 
 const userDir = () => path.join(app.getPath('userData'), 'user-crosshairs');
+const importedLibraryDir = () => path.join(app.getPath('userData'), 'library', '导入');
+
+const profileDefaults = {
+  crosshairSize: 100,
+  crosshairOpacity: 100,
+  crosshairBlur: 100,
+  crosshairOffsetX: 0,
+  crosshairOffsetY: 0,
+  crosshairColor: '#ffffff',
+  crosshairOutline: '#000000',
+  crosshairOutlineEnabled: true,
+};
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const fileSha1 = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
@@ -71,18 +90,11 @@ async function initStore() {
     name: 'config',
     defaults: {
       activeCrosshair: 'cross',
-      crosshairSize: 100,
-      crosshairOpacity: 100,
+      ...profileDefaults,
       visible: true,
       launchAtStartup: false,
-      crosshairOffsetX: 0,
-      crosshairOffsetY: 0,
       baseOffsetX: 0,
       baseOffsetY: 0,
-      crosshairBlur: 100,
-      crosshairColor: '#ffffff',
-      crosshairOutline: '#000000',
-      crosshairOutlineEnabled: true,
       customCrosshairs: [],
       enabledCrosshairs: [],
       skipDeleteConfirm: false,
@@ -139,11 +151,13 @@ async function scanLibrary() {
   const items = [];
   await walkLibrary(path.join(__dirname, 'assets', '准星图片'), '准星图片', items);
   await walkLibrary(CROSSHAIRS_DIR, '内置', items);
+  await walkLibrary(importedLibraryDir(), '导入', items);
   return items;
 }
 
 function buildState() {
   return {
+    version: app.getVersion(),
     visible: isVisible,
     dragging: !!(dragWindow && !dragWindow.isDestroyed()),
     size: store.get('crosshairSize'),
@@ -233,14 +247,15 @@ function openManager() {
     managerWindow.focus();
     return;
   }
+  const { width, height } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize;
   managerWindow = new BrowserWindow({
-    width: 980,
-    height: 700,
-    minWidth: 760,
-    minHeight: 540,
-    title: 'Crosshair 准星管理',
+    width: Math.min(1100, width),
+    height: Math.min(780, height),
+    minWidth: Math.min(760, width),
+    minHeight: Math.min(540, height),
+    title: 'Crosshair 准星工作台',
     autoHideMenuBar: true,
-    backgroundColor: '#17181c',
+    backgroundColor: '#121618',
     webPreferences: {
       preload: PRELOAD,
       contextIsolation: true,
@@ -248,7 +263,11 @@ function openManager() {
     },
   });
   managerWindow.setMenu(null);
-  managerWindow.loadFile(path.join(__dirname, 'src', 'manager.html'));
+  // 探针子进程里带上标记，便于 scripts/memory-probe.js 使用只在测试时可用的钩子
+  managerWindow.loadFile(
+    path.join(__dirname, 'src', 'manager.html'),
+    isProbeChild ? { search: 'probe=1' } : undefined,
+  );
   managerWindow.on('closed', () => {
     managerWindow = null;
   });
@@ -348,6 +367,7 @@ function nextCrosshair() {
 }
 
 function setActive(id) {
+  if (id === store.get('activeCrosshair')) return;
   const target = allCrosshairs().find((c) => c.id === id);
   if (!target) return;
   saveActiveSettings();
@@ -380,23 +400,26 @@ function saveActiveSettings() {
 }
 
 function applySettings(entry) {
-  const s = entry && entry.settings;
-  if (!s) return;
-  store.set('crosshairSize', s.size);
-  store.set('crosshairOpacity', s.opacity);
-  store.set('crosshairBlur', s.blur);
-  store.set('crosshairOffsetX', s.offsetX);
-  store.set('crosshairOffsetY', s.offsetY);
-  const sc = s.color;
-  if (sc) {
-    if (typeof sc.primary === 'string') store.set('crosshairColor', sc.primary);
-    if (typeof sc.outline === 'string') store.set('crosshairOutline', sc.outline);
-    store.set('crosshairOutlineEnabled', sc.outlineEnabled !== false);
-  }
+  const settings = entry?.settings || {};
+  store.set({
+    crosshairSize: settings.size ?? profileDefaults.crosshairSize,
+    crosshairOpacity: settings.opacity ?? profileDefaults.crosshairOpacity,
+    crosshairBlur: settings.blur ?? profileDefaults.crosshairBlur,
+    crosshairOffsetX: settings.offsetX ?? profileDefaults.crosshairOffsetX,
+    crosshairOffsetY: settings.offsetY ?? profileDefaults.crosshairOffsetY,
+    crosshairColor: settings.color?.primary ?? profileDefaults.crosshairColor,
+    crosshairOutline: settings.color?.outline ?? profileDefaults.crosshairOutline,
+    crosshairOutlineEnabled: settings.color?.outlineEnabled ?? profileDefaults.crosshairOutlineEnabled,
+  });
+}
+
+function clampPercent(value, max) {
+  const number = Number(value ?? 100);
+  return Number.isNaN(number) ? 100 : clamp(Math.round(number), 0, max);
 }
 
 function setSize(value) {
-  store.set('crosshairSize', clamp(Math.round(Number(value) || 100), 0, 150));
+  store.set('crosshairSize', clampPercent(value, 150));
   saveActiveSettings();
   broadcast();
 }
@@ -426,7 +449,7 @@ function setColor(color) {
 }
 
 function setBlur(value) {
-  store.set('crosshairBlur', clamp(Math.round(Number(value) || 100), 0, 100));
+  store.set('crosshairBlur', clampPercent(value, 100));
   saveActiveSettings();
   broadcast();
 }
@@ -596,7 +619,8 @@ async function initEnabled() {
   const dir = enabledDir();
   await fsp.mkdir(dir, { recursive: true });
   let enabled = store.get('enabledCrosshairs') || [];
-  if (!enabled.length) {
+  // null 表示用户主动清空列表，只有首次启动或待迁移的旧配置才填充默认准星。
+  if (!enabled.length && store.get('activeCrosshair') !== null) {
     for (const id of DEFAULT_IDS) {
       try {
         await fsp.copyFile(path.join(CROSSHAIRS_DIR, id + '.svg'), path.join(dir, id + '.svg'));
@@ -636,8 +660,11 @@ async function initEnabled() {
   }
   if (migrated) store.set('enabledCrosshairs', enabled);
   const active = store.get('activeCrosshair');
-  if (!enabled.some((c) => c.id === active)) {
-    store.set('activeCrosshair', enabled.length ? enabled[0].id : 'cross');
+  const selected = enabled.find((c) => c.id === active) || enabled[0];
+  const selectedId = selected?.id ?? null;
+  if (active !== selectedId) {
+    store.set('activeCrosshair', selectedId);
+    applySettings(selected);
   }
 }
 
@@ -653,25 +680,6 @@ async function uniqueFileName(dir, name) {
   return fileName;
 }
 
-let cachedLibraryDir = null;
-async function ensureLibraryDir() {
-  if (cachedLibraryDir) return cachedLibraryDir;
-  const candidate = path.join(__dirname, 'assets', '准星图片', '导入');
-  try {
-    await fsp.mkdir(candidate, { recursive: true });
-    const probe = path.join(candidate, '.write-test');
-    await fsp.writeFile(probe, '');
-    await fsp.unlink(probe);
-    cachedLibraryDir = candidate;
-    return candidate;
-  } catch {
-    const fallback = path.join(app.getPath('userData'), 'library', '导入');
-    await fsp.mkdir(fallback, { recursive: true });
-    cachedLibraryDir = fallback;
-    return fallback;
-  }
-}
-
 async function addFromLibrary(libItem) {
   if (!libItem || !libItem.file) return { ok: false, error: '无效的库条目' };
   try {
@@ -683,7 +691,8 @@ async function addFromLibrary(libItem) {
     const enabled = store.get('enabledCrosshairs') || [];
     enabled.push({ id, name: libItem.name, fileName, source: libItem.group === '内置' ? 'builtin' : 'library', sha1, settings: currentSettings() });
     store.set('enabledCrosshairs', enabled);
-    broadcast();
+    if (enabled.length === 1) setActive(id);
+    else broadcast();
     return { ok: true, id };
   } catch (error) {
     return { ok: false, error: error.message };
@@ -708,8 +717,9 @@ async function importFromData({ name, dataUrl }) {
   const base = sanitizeFileName(name).replace(/\.(png|svg)$/i, '');
   const rawName = base + ext;
 
-  // 1) 复制一份到准星库（与"简单形状"同级的"导入"文件夹），误删后可重新加入
-  const libDir = await ensureLibraryDir();
+  // 导入原件随用户配置保存，升级程序或移除启用项后仍能从图库找回。
+  const libDir = importedLibraryDir();
+  await fsp.mkdir(libDir, { recursive: true });
   const libFileName = await uniqueFileName(libDir, rawName);
   await fsp.writeFile(path.join(libDir, libFileName), buf);
 
@@ -721,8 +731,7 @@ async function importFromData({ name, dataUrl }) {
   const enabled = store.get('enabledCrosshairs') || [];
   enabled.push({ id, name: rawName, fileName: enabledFileName, source: 'import', sha1: fileSha1(buf), settings: currentSettings() });
   store.set('enabledCrosshairs', enabled);
-  store.set('activeCrosshair', id);
-  broadcast();
+  setActive(id);
   return { ok: true, id, libraryFile: path.join(libDir, libFileName) };
 }
 
@@ -750,18 +759,23 @@ async function importDialog() {
 }
 
 async function removeCrosshair(id) {
-  const enabled = store.get('enabledCrosshairs') || [];
-  const item = enabled.find((c) => c.id === id);
+  const item = enabledList().find((c) => c.id === id);
   if (!item) return { ok: false, error: '准星不存在' };
   try {
-    await fsp.unlink(path.join(enabledDir(), item.fileName));
+    await fsp.unlink(item.file);
   } catch {
     /* 文件可能已不存在，忽略 */
   }
-  store.set('enabledCrosshairs', enabled.filter((c) => c.id !== id));
+  const enabled = store.get('enabledCrosshairs') || [];
+  const index = enabled.findIndex((c) => c.id === id);
+  if (index < 0) return { ok: true };
+  enabled.splice(index, 1);
   if (store.get('activeCrosshair') === id) {
-    const list = enabledList();
-    store.set('activeCrosshair', list.length ? list[0].id : 'cross');
+    const next = enabled[index] || enabled[0];
+    store.set({ enabledCrosshairs: enabled, activeCrosshair: next?.id ?? null });
+    applySettings(next);
+  } else {
+    store.set('enabledCrosshairs', enabled);
   }
   broadcast();
   return { ok: true };
@@ -769,18 +783,13 @@ async function removeCrosshair(id) {
 
 async function readSvgText(file) {
   const p = path.resolve(String(file || ''));
-  let libDir = null;
-  try {
-    libDir = await ensureLibraryDir();
-  } catch {
-    /* 忽略 */
-  }
   const allowedDirs = [
     path.resolve(CROSSHAIRS_DIR),
     path.resolve(userDir()),
     path.resolve(enabledDir()),
-    libDir ? path.resolve(libDir) : null,
-  ].filter(Boolean);
+    path.resolve(importedLibraryDir()),
+    path.resolve(__dirname, 'assets', '准星图片', '导入'),
+  ];
   const allowed = allowedDirs.some((d) => p.toLowerCase().startsWith(d.toLowerCase() + path.sep));
   if (!allowed || !p.toLowerCase().endsWith('.svg')) return '';
   try {
@@ -832,18 +841,20 @@ function registerIpc() {
   ipcMain.handle('crosshair:open-manager', () => openManager());
 }
 
-/* ---------------- 应用生命周期 ---------------- */
-
 // smoke 测试使用隔离数据目录，跳过单实例锁，避免与正在运行的应用冲突
-const gotLock = isSmokeTest ? true : app.requestSingleInstanceLock();
+// 探针子进程由 scripts/memory-probe-child.js 自己驱动启动流程，这里不注册生命周期
+const gotLock = isSmokeTest || isProbeChild ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
+} else if (isProbeChild) {
+  /* 探针模式：不注册任何应用生命周期，全部交给 scripts/memory-probe-child.js */
 } else {
   app.on('second-instance', () => openManager());
 
   app.whenReady().then(async () => {
     await initStore();
     await initEnabled();
+    isVisible = store.get('visible');
 
     // 与系统实际的开机启动状态保持同步
     const loginSettings = app.getLoginItemSettings();
@@ -1003,5 +1014,41 @@ if (!gotLock) {
     dragWindow = null;
     stopTopmostGuard();
     globalShortcut.unregisterAll();
+  });
+}
+
+/* ---------------- 内存探针引导（仅 --memory-probe-run 时注册） ---------------- */
+
+// 探针以 Electron 入口启动时，本文件就是它的入口模块；此处把启动流程交给探针驱动。
+// 正常启动时这段不会执行，应用生命周期与函数引用都保持不变。
+if (isProbeChild) {
+  require('./scripts/memory-probe.js').startScenario({
+    initStore,
+    initEnabled,
+    enabledList,
+    buildState,
+    broadcast,
+    createTray,
+    registerShortcuts,
+    registerIpc,
+    createOverlays,
+    startTopmostGuard,
+    stopTopmostGuard,
+    openManager,
+    setVisible,
+    setActive,
+    setSize,
+    setOpacity,
+    setOffset,
+    setBlur,
+    setColor,
+    setCenter,
+    resetCenter,
+    startDrag,
+    confirmDrag,
+    cancelDrag,
+    nextCrosshair,
+    scanLibrary,
+    readSvgText,
   });
 }

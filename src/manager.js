@@ -45,45 +45,43 @@ const confirmOkBtn = document.getElementById('confirmOkBtn');
 const SWATCHES_PRIMARY = ['#ffffff', '#ff4d4d', '#ff9f1c', '#ffd93d', '#6bcb77', '#4d96ff', '#845ef7', '#ff6bcb'];
 const SWATCHES_OUTLINE = ['#000000', '#ffffff', '#ff4d4d', '#4d96ff', '#845ef7'];
 
-const svgTextCache = new Map();
 let state = null;
 let toastTimer = null;
-
-function fileUrl(filePath) {
-  return 'file://' + encodeURI(filePath.replace(/\\/g, '/'));
-}
-
-function recolorSvg(text, color) {
-  const primary = color.primary || '#ffffff';
-  const outline = color.outlineEnabled === false ? 'none' : (color.outline || '#000000');
-  return text
-    .replace(/stroke="#ffffff"/gi, 'stroke="' + primary + '"')
-    .replace(/fill="#ffffff"/gi, 'fill="' + primary + '"')
-    .replace(/stroke="#000000"/gi, 'stroke="' + outline + '"')
-    .replace(/fill="#000000"/gi, 'fill="' + outline + '"');
-}
-
-async function thumbUrl(cross, color) {
-  const isSvg = cross.file.toLowerCase().endsWith('.svg');
-  if (!isSvg) return fileUrl(cross.file);
-  let text = svgTextCache.get(cross.file);
-  if (text === undefined) {
-    text = await window.crosshairAPI.getSvgText(cross.file);
-    svgTextCache.set(cross.file, text || '');
-  }
-  if (!text) return '';
-  return 'data:image/svg+xml;utf8,' + encodeURIComponent(recolorSvg(text, color));
-}
+const visibleToggle = document.getElementById('visibleToggle');
+const visibleLabel = document.getElementById('visibleLabel');
+const activeName = document.getElementById('activeName');
+const activeFormat = document.getElementById('activeFormat');
+const collectionCount = document.getElementById('collectionCount');
+const colorChip = document.getElementById('colorChip');
+const colorHint = document.getElementById('colorHint');
+const previewEmpty = document.getElementById('previewEmpty');
+const versionLabel = document.getElementById('versionLabel');
+const renderPreview = createImageRenderer(document.getElementById('previewImage'));
 
 function showToast(message, isError) {
   toastEl.textContent = message;
   toastEl.classList.toggle('error', !!isError);
   toastEl.classList.remove('hidden');
+  toastEl.showPopover();
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+  toastTimer = setTimeout(() => {
+    toastEl.hidePopover();
+    toastEl.classList.add('hidden');
+  }, 3200);
 }
 
 let pendingDelete = null;
+
+function openDialog(dialog, initialFocus) {
+  dialog.classList.remove('hidden');
+  dialog.showModal();
+  initialFocus.focus();
+}
+
+function closeDialog(dialog) {
+  dialog.close();
+  dialog.classList.add('hidden');
+}
 
 function doDelete(cross) {
   window.crosshairAPI.remove(cross.id).then((result) => {
@@ -101,109 +99,146 @@ function askDelete(cross) {
   confirmText.textContent = '准星库中的原件会保留，可随时从库中重新加入。';
   confirmSkip.checked = false;
   pendingDelete = cross;
-  confirmModal.classList.remove('hidden');
+  openDialog(confirmModal, confirmCancelBtn);
+}
+
+function closeConfirm() {
+  pendingDelete = null;
+  closeDialog(confirmModal);
 }
 
 confirmOkBtn.addEventListener('click', () => {
   if (confirmSkip.checked) window.crosshairAPI.setSkipDeleteConfirm(true);
   const cross = pendingDelete;
-  pendingDelete = null;
-  confirmModal.classList.add('hidden');
+  closeConfirm();
   if (cross) doDelete(cross);
 });
 
-confirmCancelBtn.addEventListener('click', () => {
-  pendingDelete = null;
-  confirmModal.classList.add('hidden');
-});
+confirmCancelBtn.addEventListener('click', closeConfirm);
 
-confirmModal.addEventListener('click', (event) => {
-  if (event.target === confirmModal) {
-    pendingDelete = null;
-    confirmModal.classList.add('hidden');
-  }
-});
-
-let renaming = null;
-
-function startRename(cross, nameRow) {
-  if (renaming) return;
-  const nameEl = nameRow.querySelector('.name');
+function startRename(cross, card) {
+  if (card.classList.contains('renaming')) return;
   const input = document.createElement('input');
   input.className = 'rename-input';
+  input.setAttribute('aria-label', '准星名称');
   input.value = cross.name;
   input.maxLength = 40;
-  nameRow.replaceChild(input, nameEl);
-  renaming = cross.id;
+  card.classList.add('renaming');
+  card.appendChild(input);
   input.focus();
   input.select();
   let settled = false;
-  const finish = (commit) => {
+  const finish = (commit, returnFocus) => {
     if (settled) return;
     settled = true;
-    renaming = null;
-    if (commit) {
-      const val = input.value.trim();
-      if (val && val !== cross.name) {
-        window.crosshairAPI.rename(cross.id, val).then((result) => {
-          if (!result || !result.ok) showToast(result && result.error ? result.error : '重命名失败', true);
-        });
-        return;
-      }
+    const value = input.value.trim();
+    input.remove();
+    card.classList.remove('renaming');
+    if (returnFocus) card.querySelector('.rename').focus();
+    if (commit && value && value !== cross.name) {
+      window.crosshairAPI.rename(cross.id, value).then((result) => {
+        if (!result || !result.ok) showToast(result && result.error ? result.error : '重命名失败', true);
+      });
     }
-    renderGrid();
   };
-  input.addEventListener('click', (e) => e.stopPropagation());
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') {
       e.preventDefault();
-      finish(true);
+      finish(true, true);
     } else if (e.key === 'Escape') {
-      finish(false);
+      e.preventDefault();
+      finish(false, true);
     }
   });
-  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('blur', () => finish(true, false));
+}
+
+let gridSignature = null;
+let selectedCardId;
+
+function cardColor(cross, data) {
+  if (cross.id === data.active?.id) return data.color || {};
+  return cross.settings?.color || {};
+}
+
+// 只有列表结构或影响缩略图的字段变化时才重建卡片，避免拖拽/滑块的频繁广播整表重绘
+function crosshairListSignature(data) {
+  return JSON.stringify(data.crosshairs.map((cross) => [
+    cross.id, cross.name, cross.source, cross.file, cross.sha1, cardColor(cross, data),
+  ]));
+}
+
+// 仅切换选中样式：列表结构未变时不销毁重建节点
+function applyGridSelection() {
+  if (!state) return;
+  const activeId = state.active ? state.active.id : null;
+  if (selectedCardId === activeId) return;
+  selectedCardId = activeId;
+  for (const card of grid.children) {
+    if (!card.dataset.crosshairId) continue;
+    const active = card.dataset.crosshairId === activeId;
+    card.classList.toggle('active', active);
+    card.querySelector('.card-select').setAttribute('aria-pressed', String(active));
+  }
+}
+
+function cardAction(action, label, icon, handler) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = action;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.innerHTML = `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-${icon}"></use></svg>`;
+  button.addEventListener('click', handler);
+  return button;
 }
 
 function renderGrid() {
   if (!state) return;
-  const activeId = state.active ? state.active.id : null;
-  grid.innerHTML = '';
+  gridSignature = crosshairListSignature(state);
+  selectedCardId = undefined;
+  const focused = document.activeElement;
+  const focusedCard = focused.closest('.card');
+  const previousIndex = Array.from(grid.children).indexOf(focusedCard);
+  grid.replaceChildren();
 
   if (!state.crosshairs.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = '暂无准星，点击右上角「导入准星」添加';
+    empty.textContent = '从准星库选择一个准星，或导入 PNG、SVG 图片。';
     grid.appendChild(empty);
+    if (focusedCard) libraryBtn.focus();
     return;
   }
 
   for (const cross of state.crosshairs) {
     const card = document.createElement('div');
-    card.className = 'card' + (cross.id === activeId ? ' active' : '');
-    card.title = cross.name;
+    card.className = 'card';
+    card.dataset.crosshairId = cross.id;
+
+    const select = document.createElement('button');
+    select.type = 'button';
+    select.className = 'card-select';
+    select.title = cross.name;
+    select.setAttribute('aria-label', '使用' + cross.name);
+    select.addEventListener('click', () => {
+      if (cross.id !== state.active?.id) window.crosshairAPI.setActive(cross.id);
+    });
 
     const img = document.createElement('img');
-    img.alt = cross.name;
+    img.alt = '';
     img.draggable = false;
-    thumbUrl(cross, state.color || {}).then((url) => {
+    thumbUrl(cross, cardColor(cross, state)).then((url) => {
       if (img.isConnected && url) img.src = url;
     });
 
-    const nameRow = document.createElement('div');
+    const nameRow = document.createElement('span');
     nameRow.className = 'name-row';
-    const name = document.createElement('div');
+    const name = document.createElement('span');
     name.className = 'name';
     name.textContent = cross.name;
-    const renameBtn = document.createElement('button');
-    renameBtn.className = 'rename';
-    renameBtn.textContent = '✎';
-    renameBtn.title = '重命名';
-    renameBtn.addEventListener('click', (event) => {
-      event.stopPropagation();
-      startRename(cross, nameRow);
-    });
     nameRow.appendChild(name);
 
     const tag = document.createElement('span');
@@ -211,26 +246,18 @@ function renderGrid() {
     tag.className = 'tag' + (cross.source === 'library' || cross.source === 'import' ? ' custom' : '');
     tag.textContent = sourceText;
 
-    card.appendChild(img);
-    card.appendChild(nameRow);
-    card.appendChild(tag);
-    card.appendChild(renameBtn);
-
-    card.addEventListener('click', () => {
-      if (cross.id !== activeId) window.crosshairAPI.setActive(cross.id);
-    });
-
-    const del = document.createElement('button');
-    del.className = 'delete';
-    del.textContent = '✕';
-    del.title = '删除该准星（准星库中的原件会保留，可随时重新加入）';
-    del.addEventListener('click', (event) => {
-      event.stopPropagation();
-      askDelete(cross);
-    });
-    card.appendChild(del);
+    select.append(img, nameRow, tag);
+    const rename = cardAction('rename', `重命名「${cross.name}」`, 'edit', () => startRename(cross, card));
+    const remove = cardAction('delete', `删除「${cross.name}」`, 'trash', () => askDelete(cross));
+    card.append(select, rename, remove);
 
     grid.appendChild(card);
+  }
+  if (focusedCard) {
+    const replacement = Array.from(grid.children).find((card) => card.dataset.crosshairId === focusedCard.dataset.crosshairId);
+    const next = replacement || grid.children[Math.min(previousIndex, grid.children.length - 1)];
+    const action = replacement && focused.matches('.rename, .delete') ? focused.className : 'card-select';
+    next.querySelector('.' + action).focus({ preventScroll: true });
   }
 }
 
@@ -241,6 +268,10 @@ function applyControls() {
   opacitySlider.value = state.opacity;
   opacityValue.textContent = state.opacity + '%';
   launchToggle.checked = !!state.launchAtStartup;
+  visibleToggle.checked = !!state.visible;
+  visibleLabel.textContent = state.visible ? '准星已显示' : '准星已隐藏';
+  visibleToggle.setAttribute('aria-label', '显示屏幕准星');
+  visibleToggle.parentElement.title = state.visible ? '点击隐藏屏幕准星' : '点击显示屏幕准星';
   blurSlider.value = state.blur;
   blurValue.textContent = state.blur + '%';
   const offset = state.offset || { x: 0, y: 0 };
@@ -250,23 +281,88 @@ function applyControls() {
   xInput.value = ox;
   ySlider.value = oy;
   yInput.value = oy;
+  for (const slider of [sizeSlider, opacitySlider, blurSlider, xSlider, ySlider]) {
+    const percent = (slider.value - slider.min) / (slider.max - slider.min) * 100;
+    slider.style.setProperty('--progress', percent + '%');
+  }
   const activeFile = (state.active && state.active.file) || '';
   const canRecolor = /\.svg$/i.test(activeFile);
+  for (const control of document.querySelectorAll('.control input, .stepper-btn, .position-actions button')) {
+    control.disabled = !state.active;
+  }
   colorBtn.disabled = !canRecolor;
   const dragging = !!state.dragging;
-  dragBtn.textContent = dragging ? '✔ 确定' : '✋ 拖拽定位';
+  dragBtn.textContent = dragging ? '确认位置' : '拖拽定位';
   dragBtn.classList.toggle('danger', dragging);
-  dragBtn.title = dragging ? '确认当前位置并退出拖拽模式' : '进入拖拽模式，拖动后点「确定」保存';
-  colorBtn.title = canRecolor ? '自定义准星颜色' : '当前准星为图片格式，不支持改色';
+  dragBtn.title = dragging ? '确认当前位置并退出拖拽模式' : '进入拖拽模式，拖动后点「确认位置」保存';
+  colorBtn.title = canRecolor ? '自定义准星颜色' : (activeFile ? 'PNG 图片保留原色' : '请先选择准星');
+  colorChip.hidden = !canRecolor;
+  colorChip.style.backgroundColor = state.color?.primary || '#ffffff';
+  colorHint.textContent = !canRecolor && activeFile ? '图片原色' : '';
+  if (colorModal.open) {
+    if (canRecolor) syncColorDialog();
+    else closeDialog(colorModal);
+  }
+  activeName.textContent = state.active?.name || '暂无准星';
+  activeName.title = activeName.textContent;
+  activeFormat.hidden = !activeFile;
+  activeFormat.textContent = canRecolor ? 'SVG' : 'PNG';
+  collectionCount.textContent = state.crosshairs.length;
+  versionLabel.textContent = state.version ? 'v' + state.version : '';
+  previewEmpty.hidden = !!state.active;
+  renderPreview(state);
 }
 
 function render(stateData) {
   state = stateData;
   applyControls();
+  // 结构（增删/改名/当前项/颜色）未变时只更新选中样式，不重建整份列表
+  if (crosshairListSignature(stateData) === gridSignature) {
+    applyGridSelection();
+    return;
+  }
   renderGrid();
+  applyGridSelection();
 }
 
 /* ---------- 交互：滑块 ---------- */
+
+visibleToggle.addEventListener('change', () => window.crosshairAPI.setVisible(visibleToggle.checked));
+
+const previewStage = document.getElementById('previewStage');
+const darkBackground = document.getElementById('darkBackground');
+const lightBackground = document.getElementById('lightBackground');
+for (const button of [darkBackground, lightBackground]) {
+  button.addEventListener('click', () => {
+    const light = button === lightBackground;
+    previewStage.classList.toggle('light', light);
+    darkBackground.setAttribute('aria-pressed', String(!light));
+    lightBackground.setAttribute('aria-pressed', String(light));
+  });
+}
+
+const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+function selectTab(selected) {
+  for (const tab of tabs) {
+    const active = tab === selected;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+  }
+}
+for (const tab of tabs) {
+  tab.addEventListener('click', () => selectTab(tab));
+  tab.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    let next = tabs.find((item) => item !== tab);
+    if (event.key === 'Home') next = tabs[0];
+    if (event.key === 'End') next = tabs[tabs.length - 1];
+    next.focus();
+    selectTab(next);
+  });
+}
 
 sizeSlider.addEventListener('input', () => {
   sizeValue.textContent = sizeSlider.value + '%';
@@ -332,11 +428,11 @@ dragBtn.addEventListener('click', () => {
     return;
   }
   window.crosshairAPI.startDrag();
-  showToast('已进入拖拽模式，拖动到目标位置后点「确定」保存');
+  showToast('拖动屏幕准星后点「确认位置」保存，按 Esc 取消');
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state && state.dragging) {
+  if (!e.defaultPrevented && e.key === 'Escape' && state?.dragging && !document.querySelector('dialog[open]')) {
     window.crosshairAPI.dragCancel();
     showToast('已取消拖拽');
   }
@@ -379,13 +475,19 @@ function startHold(dir) {
 
 stepperBtns.forEach((btn) => {
   const dir = btn.dataset.dir;
-  btn.addEventListener('pointerdown', () => startHold(dir));
+  btn.addEventListener('pointerdown', (event) => {
+    if (event.button === 0) startHold(dir);
+  });
+  btn.addEventListener('click', (event) => {
+    if (event.detail === 0) nudge(DIR_DELTA[dir].x, DIR_DELTA[dir].y);
+  });
   btn.addEventListener('pointerup', () => stopHold(dir));
   btn.addEventListener('pointerleave', () => stopHold(dir));
   btn.addEventListener('pointercancel', () => stopHold(dir));
 });
 
 document.addEventListener('keydown', (e) => {
+  if (!state?.active) return;
   const tag = (e.target && e.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (!colorModal.classList.contains('hidden') || !libraryModal.classList.contains('hidden') || !confirmModal.classList.contains('hidden')) return;
@@ -406,7 +508,9 @@ function buildSwatches(container, list, input, hexEl) {
     swatch.type = 'button';
     swatch.className = 'swatch';
     swatch.style.background = color;
+    swatch.dataset.value = color;
     swatch.title = color;
+    swatch.setAttribute('aria-label', '选择颜色 ' + color);
     swatch.addEventListener('click', () => {
       input.value = color;
       hexEl.textContent = color;
@@ -419,7 +523,9 @@ function buildSwatches(container, list, input, hexEl) {
 function updateSwatchSelection(container, value) {
   const v = String(value).toLowerCase();
   for (const swatch of container.children) {
-    swatch.classList.toggle('selected', swatch.style.background.toLowerCase() === v);
+    const selected = swatch.dataset.value === v;
+    swatch.classList.toggle('selected', selected);
+    swatch.setAttribute('aria-pressed', String(selected));
   }
 }
 
@@ -431,8 +537,7 @@ function applyColor() {
   });
 }
 
-colorBtn.addEventListener('click', () => {
-  if (colorBtn.disabled) return;
+function syncColorDialog() {
   const color = state.color || {};
   primaryColor.value = color.primary || '#ffffff';
   outlineColor.value = color.outline || '#000000';
@@ -441,14 +546,17 @@ colorBtn.addEventListener('click', () => {
   outlineHex.textContent = outlineColor.value;
   updateSwatchSelection(primarySwatches, primaryColor.value);
   updateSwatchSelection(outlineSwatches, outlineColor.value);
-  colorModal.classList.remove('hidden');
+  outlineColor.disabled = !outlineToggle.checked;
+  for (const swatch of outlineSwatches.children) swatch.disabled = !outlineToggle.checked;
+}
+
+colorBtn.addEventListener('click', () => {
+  if (colorBtn.disabled) return;
+  syncColorDialog();
+  openDialog(colorModal, primaryColor);
 });
 
-colorCloseBtn.addEventListener('click', () => colorModal.classList.add('hidden'));
-
-colorModal.addEventListener('click', (event) => {
-  if (event.target === colorModal) colorModal.classList.add('hidden');
-});
+colorCloseBtn.addEventListener('click', () => closeDialog(colorModal));
 
 primaryColor.addEventListener('change', () => {
   primaryHex.textContent = primaryColor.value;
@@ -557,32 +665,60 @@ function hasFiles(event) {
 
 /* ---------- 准星库弹窗 ---------- */
 
-let libraryItems = [];
+let libraryItems = null;
+let libraryRequest = 0;
+
+function libraryMessage(text) {
+  const message = document.createElement('p');
+  message.className = 'library-empty';
+  message.setAttribute('role', 'status');
+  message.textContent = text;
+  libraryContent.replaceChildren(message);
+}
 
 async function openLibrary() {
-  libraryModal.classList.remove('hidden');
+  const request = ++libraryRequest;
+  libraryItems = null;
   librarySearch.value = '';
-  libraryItems = (await window.crosshairAPI.listLibrary()) || [];
-  renderLibrary();
+  libraryMessage('正在读取准星库…');
+  openDialog(libraryModal, librarySearch);
+  try {
+    const items = await window.crosshairAPI.listLibrary();
+    if (request !== libraryRequest) return;
+    libraryItems = items || [];
+    renderLibrary();
+  } catch {
+    if (request === libraryRequest) libraryMessage('读取准星库失败，请关闭后重新打开。');
+  }
+}
+
+function markLibraryItemAdded(button) {
+  if (button.classList.contains('added')) return;
+  button.classList.add('added');
+  const name = button.querySelector('.lib-name').textContent;
+  button.title = `「${name}」已加入，点击可再次添加一份`;
+  button.setAttribute('aria-label', button.title);
+  const tag = document.createElement('span');
+  tag.className = 'added-tag';
+  tag.textContent = '已加入';
+  button.appendChild(tag);
 }
 
 function renderLibrary() {
+  if (!libraryItems) return;
   const query = librarySearch.value.trim().toLowerCase();
   const enabledSha1s = new Set((state && state.crosshairs || []).map((c) => c.sha1).filter(Boolean));
   libraryContent.innerHTML = '';
 
   const groups = new Map();
   for (const item of libraryItems) {
-    if (query && !item.name.toLowerCase().includes(query)) continue;
+    if (query && !item.name.toLowerCase().includes(query) && !item.group.toLowerCase().includes(query)) continue;
     if (!groups.has(item.group)) groups.set(item.group, []);
     groups.get(item.group).push(item);
   }
 
   if (!groups.size) {
-    const empty = document.createElement('div');
-    empty.className = 'library-empty';
-    empty.textContent = '没有找到匹配的准星';
-    libraryContent.appendChild(empty);
+    libraryMessage(query ? '没有找到匹配的准星，请更换名称或分类。' : '准星库为空。');
     return;
   }
 
@@ -596,38 +732,42 @@ function renderLibrary() {
     const grid = document.createElement('div');
     grid.className = 'library-grid';
     for (const item of items) {
-      const el = document.createElement('div');
-      const added = Boolean(item.sha1) && enabledSha1s.has(item.sha1);
-      el.className = 'lib-item' + (added ? ' added' : '');
-      el.title = item.name;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'lib-item';
+      el.dataset.sha1 = item.sha1 || '';
+      el.title = `添加「${item.name}」`;
+      el.setAttribute('aria-label', el.title);
 
       const img = document.createElement('img');
       img.src = fileUrl(item.file);
-      img.alt = item.name;
+      img.alt = '';
       img.draggable = false;
 
-      const name = document.createElement('div');
+      const name = document.createElement('span');
       name.className = 'lib-name';
       name.textContent = item.name;
 
       el.appendChild(img);
       el.appendChild(name);
 
-      if (added) {
-        const tag = document.createElement('span');
-        tag.className = 'added-tag';
-        tag.textContent = '已加入';
-        el.appendChild(tag);
-      }
-      el.addEventListener('click', () => {
-        window.crosshairAPI.addFromLibrary(item).then((result) => {
-          if (result && result.ok) {
-            showToast(`已加入「${item.name}」`);
-            renderLibrary();
-          } else {
-            showToast(result && result.error ? result.error : '加入失败', true);
+      if (enabledSha1s.has(item.sha1)) markLibraryItemAdded(el);
+      el.addEventListener('click', async () => {
+        if (el.getAttribute('aria-busy') === 'true') return;
+        el.setAttribute('aria-busy', 'true');
+        try {
+          const result = await window.crosshairAPI.addFromLibrary(item);
+          if (!result?.ok) throw new Error(result?.error || '加入失败');
+          showToast(`已加入「${item.name}」`);
+          // 就地更新所有同内容的条目，保留搜索、滚动位置和键盘焦点。
+          for (const button of libraryContent.querySelectorAll('.lib-item')) {
+            if (button === el || (item.sha1 && button.dataset.sha1 === item.sha1)) markLibraryItemAdded(button);
           }
-        });
+        } catch (error) {
+          showToast(error.message || '加入失败', true);
+        } finally {
+          el.removeAttribute('aria-busy');
+        }
       });
       grid.appendChild(el);
     }
@@ -638,10 +778,29 @@ function renderLibrary() {
 
 libraryBtn.addEventListener('click', openLibrary);
 librarySearch.addEventListener('input', renderLibrary);
-libraryCloseBtn.addEventListener('click', () => libraryModal.classList.add('hidden'));
-libraryModal.addEventListener('click', (event) => {
-  if (event.target === libraryModal) libraryModal.classList.add('hidden');
-});
+// 关闭图库时释放节点，重新打开会重建（节点不再随弹窗一直保留）
+function closeLibrary() {
+  ++libraryRequest;
+  libraryContent.replaceChildren();
+  libraryItems = null;
+  librarySearch.value = '';
+  closeDialog(libraryModal);
+}
+
+libraryCloseBtn.addEventListener('click', closeLibrary);
+for (const [dialog, dismiss] of [
+  [colorModal, () => closeDialog(colorModal)],
+  [confirmModal, closeConfirm],
+  [libraryModal, closeLibrary],
+]) {
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    dismiss();
+  });
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dismiss();
+  });
+}
 
 /* ---------- 初始化 ---------- */
 

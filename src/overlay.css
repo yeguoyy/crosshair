@@ -20,7 +20,6 @@ body {
 #crosshair {
   width: 100px;
   height: 100px;
-  display: block;
   user-select: none;
   -webkit-user-drag: none;
 }
