@@ -16,7 +16,7 @@
 - 方向微调支持两档精度。工作台全局方向键和位置面板的微调按钮每次移动 1 px，偏移滑块和数值输入框可调到 0.1 px
 - 自定义颜色：主色 + 描边色（可开关），弹窗内实时编辑，SVG 准星即时染色；图片格式（PNG）准星不可改色，颜色按钮自动置灰
 - 删除准星有确认弹窗，可勾选「下次直接删除」
-- 系统托盘菜单：显示/隐藏、下一个准星、管理面板、开机启动、退出
+- 系统托盘菜单：显示/隐藏、下一个准星、管理面板、更新消息、开机启动、退出
 - 全局快捷键：`Ctrl+Shift+X` 显示/隐藏，`Ctrl+Shift+Z` 循环切换准星
 - 设置自动持久化，配置文件位于 `%APPDATA%\crosshair\config.json`，启用中的准星位于 `%APPDATA%\crosshair\enabled\`
 
@@ -37,11 +37,19 @@ npm start       # 启动应用
 - 在「位置」中输入偏移或拖动滑块，可精确到 0.1 px。使用工作台全局方向键或微调按钮，每次移动 1 px。点「拖拽定位」可直接拖动屏幕准星，回到工作台点「确认位置」保存，或按 Esc 取消。需要从当前位置继续微调时点「设为中心」，回到屏幕中心则点「重置居中」。
 - 点击「浏览准星库」搜索并加入预设。点击「导入图片」选择 PNG / SVG，也可以将多张图片拖进窗口。
 
+### 更新消息
+
+从工作台顶部或托盘打开「更新消息」。每天首次启动时自动检查，也可以随时点「检查更新」。最新的版本说明默认展开，点击其他版本可查看历史记录。「全部已读」会清除未读标记，仍可下载安装。
+
+发现新版后，点「下载并安装」。关闭工作台后，下载会在托盘进程中继续。完全退出应用后，下次点击下载会尝试续传。下载完成时如果更新页仍在前台，Crosshair 会校验安装包、启动 Windows 安装向导并退出。在后台下载完成后，可回到更新页点「立即安装」。
+
+应用把最近 8 条发布记录及已读状态保存在 `%APPDATA%\crosshair\updates.json`，安装包放在同目录的 `updates\`。连接失败时仍可查看已缓存的说明，或从 [GitHub 发布页](https://github.com/yeguoyy/crosshair/releases) 手动下载。使用 v1.2.0 及更早版本时，请先手动覆盖安装一次。
+
 ## 打包
 
 ```bash
-npm run pack    # 生成免安装目录包（dist/win-unpacked）
-npm run dist    # 生成 NSIS 安装包（dist/setup/Crosshair Setup *.exe）
+npm run pack    # 生成免安装目录包（dist/<版本号>/win-unpacked）
+npm run dist    # 生成 dist/setup/Crosshair.Setup.<版本号>.exe，并输出 Release 元数据
 ```
 
 > 国内网络下载 Electron 二进制较慢时，可设置镜像后重试：
@@ -52,6 +60,15 @@ npm run dist    # 生成 NSIS 安装包（dist/setup/Crosshair Setup *.exe）
 > ```
 
 Windows 构建使用项目自带的 rcedit 给 `Crosshair.exe` 写入图标、产品名称及版本号。默认生成未签名的安装包。
+
+### 发布与自动更新（GitHub Releases）
+
+1. 同步升级 `package.json` 的 `version` 和 `package-lock.json` 的项目版本，递增 `package.json` 的整数 `versionCode`。版本号和版本码都要比上一版大。
+2. 运行 `npm test`、`npm run smoke`、`npm run dist`。把打包命令输出的三行元数据原样放在 `docs/releases/v<版本号>.md` 开头，后面按用户可见改动分节编写，并列出升级方式。重新打包后要重新核对校验值。
+3. 功能提交说明改动和验证结果。用 `release: v<版本号>` 提交版本、README 和发布说明，将 `main` 和对应的 `v<版本号>` 标签推送到 GitHub。
+4. 在 `yeguoyy/crosshair` 创建标题为 `Crosshair <版本号>` 的 Release 草稿，正文使用该 Markdown 文件，上传 `Crosshair.Setup.<版本号>.exe`。核对附件名、大小和 SHA-256 后发布为最新正式版。
+
+元数据格式见 [v1.3.0 发布说明](docs/releases/v1.3.0.md)。`versionName` 必须与标签一致，`exe-sha256` 是对应 EXE 的 64 位十六进制 SHA-256。应用优先读取 GitHub 的 `releases.atom`，有新版本时探测最新正式版的同名安装包。订阅源或探测失败时回退至 Releases API，忽略草稿与预发布。旧版说明仍可阅读。下载完成后和启动安装前都会校验文件。
 
 ## 应用图标
 
@@ -80,6 +97,9 @@ main.js             # Electron 主进程：窗口、托盘、快捷键、IPC、�
 preload.js          # 预加载脚本（contextBridge 桥接）
 src/overlay.*       # 准星覆盖窗口
 src/manager.*       # 准星管理面板
+src/update-panel.js # 更新消息与下载进度
+src/releases.js     # GitHub 订阅源与发布元数据解析
+src/updater.js      # 更新检查、缓存、续传与校验
 crosshairs/         # 内置 SVG 准星预设
 assets/准星图片/     # 准星库图片（简单形状 / 复杂形状 / tiny / 字符形 / 导入）
 assets/             # 托盘与打包图标
@@ -89,6 +109,7 @@ scripts/            # 图标生成、渲染验证等开发脚本
 ## 开发验证
 
 ```bash
+npm test           # 更新检查、离线缓存、断点续传和校验测试
 npm run smoke      # 冒烟测试：启动 → 创建覆盖窗口 → 校验准星加载与切换 → 自动退出
 npm run icons      # 重新生成托盘/打包图标
 ```
@@ -103,6 +124,11 @@ npm run icons      # 重新生成托盘/打包图标
 4. **准星被隐藏**：按 `Ctrl+Shift+X` 确认准星处于显示状态
 
 ## 更新记录
+
+### v1.3.0
+- 工作台和托盘新增「更新消息」，支持每天首次启动时检查、手动刷新、未读提示和历史版本说明。
+- 可在应用内下载 Windows 安装包，支持后台下载、断点续传、SHA-256 校验和复用已下载的安装包。
+- 简化深浅两种预览背景，去掉网格、十字轴和圆形刻度，保留四角标记与 1:1 居中预览。
 
 ### v1.2.0
 - 新增原寸准星预览，可用深浅两种背景检查大小、颜色和透明度。

@@ -1,11 +1,13 @@
 {
   "name": "crosshair",
-  "version": "1.2.0",
+  "version": "1.3.0",
+  "versionCode": 130,
   "description": "游戏屏幕准星覆盖程序：始终置顶、透明、鼠标穿透，支持自定义准星导入与全局快捷键",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win && node scripts/move-setup.js",
+    "dist": "electron-builder --win --publish never && node scripts/move-setup.js",
+    "test": "node --test tests/updater.test.js",
     "pack": "electron-builder --dir",
     "icons": "node scripts/gen-icons.js",
     "smoke": "electron . --smoke-test"
@@ -31,7 +33,7 @@
       "assets/**/*"
     ],
     "directories": {
-      "output": "dist"
+      "output": "dist/${version}"
     },
     "win": {
       "icon": "assets/custom-icon.png",
@@ -44,6 +46,7 @@
       "signAndEditExecutable": false
     },
     "nsis": {
+      "artifactName": "Crosshair.Setup.${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
