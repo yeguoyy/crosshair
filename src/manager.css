@@ -362,58 +362,23 @@ h1 {
   color: var(--accent);
 }
 .preview-stage {
-  --field: #141f20;
-  --edge: #101719;
-  --grid-line: #839f9320;
-  --mark: #8ca99a68;
-  --legend: #93aa9e;
+  --field: #151b1d;
+  --edge: #0e1214;
+  --mark: #a8bab552;
+  color: #9aa8a7;
   height: clamp(195px, 29vh, 312px);
   position: relative;
   display: grid;
   place-items: center;
-  isolation: isolate;
   overflow: hidden;
-  background-color: var(--field);
-  background-image:
-    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
-    radial-gradient(ellipse at center, var(--field) 18%, var(--edge) 95%);
-  background-size:
-    24px 24px,
-    24px 24px,
-    100% 100%;
-  background-position: center;
+  /* Keep the full 150px square of the largest preset on a uniform background. */
+  background: radial-gradient(circle, var(--field) 110px, var(--edge) 100%);
 }
 .preview-stage.light {
-  --field: #e4e9e2;
-  --edge: #d5dfd6;
-  --grid-line: #3f61551c;
-  --mark: #395e4d62;
-  --legend: #4d6558;
-}
-.axis {
-  position: absolute;
-  background: var(--mark);
-  opacity: 0.55;
-}
-.axis-x {
-  width: 100%;
-  height: 1px;
-  top: 50%;
-}
-.axis-y {
-  height: 100%;
-  width: 1px;
-  left: 50%;
-}
-.scope {
-  position: absolute;
-  width: 202px;
-  height: 202px;
-  max-height: 94%;
-  fill: none;
-  stroke: var(--mark);
-  stroke-width: 0.85px;
+  --field: #e3e7e6;
+  --edge: #d2d9d8;
+  --mark: #35484652;
+  color: #50615f;
 }
 .stage-frame {
   position: absolute;
@@ -431,29 +396,10 @@ h1 {
     linear-gradient(currentColor, currentColor) right bottom/1px 11px;
   background-repeat: no-repeat;
 }
-.stage-legend,
-.stage-scale {
-  position: absolute;
-  bottom: 19px;
-  color: var(--legend);
-  font: 9px/1 var(--mono);
-  letter-spacing: 1.3px;
-}
-.stage-legend {
-  left: 22px;
-}
-.stage-scale {
-  right: 22px;
-}
 #previewImage {
-  position: relative;
   pointer-events: none;
 }
 #previewEmpty {
-  position: relative;
-  padding: 6px 9px;
-  background: var(--field);
-  color: var(--legend);
   font-size: 12px;
 }
 .preview-caption {
