@@ -1,8 +1,12 @@
 'use strict';
 
 const {
-  app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, dialog, screen, nativeImage,
+  app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, dialog, screen, nativeImage, net, shell,
 } = require('electron');
+const { spawn } = require('child_process');
+const { once } = require('events');
+const { Updater } = require('./src/updater');
+const { RELEASES } = require('./src/releases');
 const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -45,6 +49,7 @@ const PRELOAD = path.join(__dirname, 'preload.js');
 const MIME_EXT = { 'image/png': '.png', 'image/svg+xml': '.svg' };
 
 let store = null;
+let updater = null;
 let tray = null;
 let managerWindow = null;
 let overlayWindows = [];
@@ -98,6 +103,22 @@ async function initStore() {
       customCrosshairs: [],
       enabledCrosshairs: [],
       skipDeleteConfirm: false,
+    },
+  });
+  updater = new Updater({
+    current: { version: app.getVersion(), versionCode: require('./package.json').versionCode },
+    cache: new Store({ name: 'updates', clearInvalidConfig: true }),
+    directory: path.join(app.getPath('userData'), 'updates'),
+    request: (url, options) => net.fetch(url, { ...options, credentials: 'omit' }),
+    notify: (state) => {
+      managerWindow?.webContents.send('updates:state', state);
+      if (state.phase === 'idle') updateTrayMenu();
+    },
+    install: async (file) => {
+      const installer = spawn(file, [], { detached: true, stdio: 'ignore' });
+      await once(installer, 'spawn');
+      installer.unref();
+      app.quit();
     },
   });
   await fsp.mkdir(userDir(), { recursive: true });
@@ -275,6 +296,14 @@ function openManager() {
 
 /* ---------------- 托盘与快捷键 ---------------- */
 
+function showUpdates() {
+  openManager();
+  const contents = managerWindow.webContents;
+  const show = () => contents.send('updates:open');
+  if (contents.isLoadingMainFrame()) contents.once('did-finish-load', show);
+  else show();
+}
+
 function updateTrayMenu() {
   if (!tray) return;
   const menu = Menu.buildFromTemplate([
@@ -288,6 +317,7 @@ function updateTrayMenu() {
       : [{ label: '拖拽定位', click: () => startDrag() }]),
     { type: 'separator' },
     { label: '管理准星...', click: () => openManager() },
+    { label: updater.state.unread ? '更新消息 · 有新版本' : '更新消息...', click: showUpdates },
     {
       label: '开机启动',
       type: 'checkbox',
@@ -812,6 +842,21 @@ function renameCrosshair(id, newName) {
 /* ---------------- IPC ---------------- */
 
 function registerIpc() {
+  const updateActions = {
+    state: () => updater.state,
+    check: () => updater.check(),
+    read: () => updater.markRead(),
+    download: () => updater.download(),
+    install: () => updater.installReady(),
+    releases: () => shell.openExternal(RELEASES),
+  };
+  for (const [action, run] of Object.entries(updateActions)) {
+    ipcMain.handle('updates:' + action, (event) => {
+      if (event.sender === managerWindow?.webContents && event.senderFrame === event.sender.mainFrame) {
+        return run();
+      }
+    });
+  }
   ipcMain.handle('crosshair:get-state', () => buildState());
   ipcMain.handle('crosshair:list-library', () => scanLibrary());
   ipcMain.handle('crosshair:add-from-library', (_event, item) => addFromLibrary(item));
@@ -865,6 +910,7 @@ if (!gotLock) {
     registerIpc();
     createOverlays();
     startTopmostGuard();
+    if (!isSmokeTest) updater.check(true);
 
     screen.on('display-added', scheduleRebuild);
     screen.on('display-removed', scheduleRebuild);

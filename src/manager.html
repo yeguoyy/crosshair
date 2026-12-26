@@ -61,6 +61,12 @@
         <circle cx="10" cy="10" r="6.5" />
         <path d="m15 15 5 5" />
       </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path d="M5.5 10a6.5 6.5 0 0 1 13 0c0 4.5 2 5.5 2 7H3.5c0-1.5 2-2.5 2-7ZM10 20a2.5 2.5 0 0 0 4 0" />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M20 10a8.2 8.2 0 1 0-.7 6M20 4v6h-6" />
+      </symbol>
     </svg>
 
     <header class="topbar">
@@ -72,6 +78,11 @@
         <span id="versionLabel" class="version"></span>
       </div>
       <div class="app-actions">
+        <button class="updates-link" id="updatesBtn" type="button" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true"><use href="#i-bell" /></svg>
+          更新消息
+          <span class="unread-dot" id="updatesDot" hidden aria-label="有未读更新"></span>
+        </button>
         <label class="visibility">
           <input id="visibleToggle" type="checkbox" />
           <span class="status-dot"></span>
@@ -301,6 +312,36 @@
       <div id="dropHint" class="drop-hint hidden">松开以导入 PNG / SVG 准星图片</div>
     </main>
 
+    <dialog id="updatesModal" class="modal-overlay hidden" aria-labelledby="updatesTitle">
+      <div class="modal-box updates-box">
+        <div class="updates-head">
+          <h2 id="updatesTitle">更新消息</h2>
+          <button id="readUpdates" class="updates-link" type="button" hidden>全部已读</button>
+          <button id="closeUpdates" class="updates-link" type="button" aria-label="关闭更新消息">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5" /></svg>
+          </button>
+        </div>
+        <div class="updates-status">
+          <div>
+            <strong id="updateSummary" role="status"></strong>
+            <p class="hint" id="updateDetail"></p>
+          </div>
+          <button id="checkUpdates" class="btn" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+            检查更新
+          </button>
+        </div>
+        <div id="updateHistory" class="updates-history"></div>
+        <div class="updates-footer">
+          <p id="updateError" role="alert" hidden></p>
+          <progress id="updateProgress" max="1" aria-label="安装包下载进度" hidden></progress>
+          <div class="modal-actions">
+            <button id="openReleases" class="updates-link" type="button">GitHub 发布页 ↗</button>
+            <button id="downloadUpdate" class="btn primary" type="button" hidden></button>
+          </div>
+        </div>
+      </div>
+    </dialog>
     <dialog id="colorModal" class="modal-overlay hidden" aria-labelledby="colorTitle">
       <div class="modal-box">
         <h2 id="colorTitle">准星颜色</h2>
@@ -375,5 +416,6 @@
     <div id="toast" class="toast hidden" role="status" popover="manual"></div>
     <script src="crosshair-image.js"></script>
     <script src="manager.js"></script>
+    <script src="update-panel.js"></script>
   </body>
 </html>

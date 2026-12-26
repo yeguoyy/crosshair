@@ -490,7 +490,7 @@ document.addEventListener('keydown', (e) => {
   if (!state?.active) return;
   const tag = (e.target && e.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-  if (!colorModal.classList.contains('hidden') || !libraryModal.classList.contains('hidden') || !confirmModal.classList.contains('hidden')) return;
+  if (document.querySelector('dialog[open]')) return;
   const dirMap = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
   const dir = dirMap[e.key];
   if (!dir) return;

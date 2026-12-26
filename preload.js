@@ -3,6 +3,20 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('crosshairAPI', {
+  updates: {
+    getState: () => ipcRenderer.invoke('updates:state'),
+    check: () => ipcRenderer.invoke('updates:check'),
+    markRead: () => ipcRenderer.invoke('updates:read'),
+    download: () => ipcRenderer.invoke('updates:download'),
+    install: () => ipcRenderer.invoke('updates:install'),
+    openReleases: () => ipcRenderer.invoke('updates:releases'),
+    onChange: (callback) => {
+      ipcRenderer.on('updates:state', (_, state) => callback(state));
+    },
+    onOpen: (callback) => {
+      ipcRenderer.on('updates:open', () => callback());
+    },
+  },
   getState: () => ipcRenderer.invoke('crosshair:get-state'),
   setActive: (id) => ipcRenderer.invoke('crosshair:set-active', id),
   setSize: (value) => ipcRenderer.invoke('crosshair:set-size', value),
