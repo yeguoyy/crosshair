@@ -687,6 +687,7 @@ async function openLibrary() {
     if (request !== libraryRequest) return;
     libraryItems = items || [];
     renderLibrary();
+    libraryContent.scrollTop = 0;
   } catch {
     if (request === libraryRequest) libraryMessage('读取准星库失败，请关闭后重新打开。');
   }

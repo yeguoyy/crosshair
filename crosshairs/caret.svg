@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- 填充和描边共用中心尖端，避免描边的斜接角越过瞄准点。 -->
+  <path fill="#000000" opacity="0.55" d="M50 50 L54 52 L78 82 H67 L50 61 L33 82 H22 L46 52 Z"/>
+  <path fill="#ffffff" d="M50 50 L74 80 H68 L50 57.5 L32 80 H26 Z"/>
+</svg>

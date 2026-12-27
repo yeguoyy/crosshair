@@ -36,6 +36,7 @@ const BUILTIN_META = [
   { id: 'circle', name: '圆环' },
   { id: 'circlecross', name: '圆环十字' },
   { id: 'crosshair', name: '瞄准刻度' },
+  { id: 'caret', name: '上尖角 ^' },
   { id: 'chevron', name: '四角箭标' },
   { id: 'tshape', name: 'T 形' },
   { id: 'triangle', name: '三角' },
@@ -170,8 +171,8 @@ async function walkLibrary(dir, group, items) {
 
 async function scanLibrary() {
   const items = [];
-  await walkLibrary(path.join(__dirname, 'assets', '准星图片'), '准星图片', items);
   await walkLibrary(CROSSHAIRS_DIR, '内置', items);
+  await walkLibrary(path.join(__dirname, 'assets', '准星图片'), '准星图片', items);
   await walkLibrary(importedLibraryDir(), '导入', items);
   return items;
 }
